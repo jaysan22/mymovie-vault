@@ -14,7 +14,90 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      titles: {
+        Row: {
+          backdrop_path: string | null
+          cast: string[]
+          created_at: string
+          director: string | null
+          genres: string[]
+          id: string
+          imdb_id: string | null
+          imdb_rating: number | null
+          media_type: string
+          metacritic: number | null
+          notes: string | null
+          poster_path: string | null
+          priority: number | null
+          recommended_by: string | null
+          rotten_tomatoes: number | null
+          runtime_minutes: number | null
+          status: string
+          streaming: Json
+          synopsis: string | null
+          title: string
+          tmdb_id: number
+          trailer_key: string | null
+          updated_at: string
+          watched_at: string | null
+          year: number | null
+        }
+        Insert: {
+          backdrop_path?: string | null
+          cast?: string[]
+          created_at?: string
+          director?: string | null
+          genres?: string[]
+          id?: string
+          imdb_id?: string | null
+          imdb_rating?: number | null
+          media_type: string
+          metacritic?: number | null
+          notes?: string | null
+          poster_path?: string | null
+          priority?: number | null
+          recommended_by?: string | null
+          rotten_tomatoes?: number | null
+          runtime_minutes?: number | null
+          status?: string
+          streaming?: Json
+          synopsis?: string | null
+          title: string
+          tmdb_id: number
+          trailer_key?: string | null
+          updated_at?: string
+          watched_at?: string | null
+          year?: number | null
+        }
+        Update: {
+          backdrop_path?: string | null
+          cast?: string[]
+          created_at?: string
+          director?: string | null
+          genres?: string[]
+          id?: string
+          imdb_id?: string | null
+          imdb_rating?: number | null
+          media_type?: string
+          metacritic?: number | null
+          notes?: string | null
+          poster_path?: string | null
+          priority?: number | null
+          recommended_by?: string | null
+          rotten_tomatoes?: number | null
+          runtime_minutes?: number | null
+          status?: string
+          streaming?: Json
+          synopsis?: string | null
+          title?: string
+          tmdb_id?: number
+          trailer_key?: string | null
+          updated_at?: string
+          watched_at?: string | null
+          year?: number | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
