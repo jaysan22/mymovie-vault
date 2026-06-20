@@ -83,6 +83,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:description", content: "A dark, spreadsheet-style watchlist for movies and shows." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "twitter:title", content: "MovieVault" },
+      { name: "twitter:description", content: "A dark, spreadsheet-style watchlist for movies and shows." },
+      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/fJJqx62fxJS60bzxFw4CYISnBT02/social-images/social-1781931086793-arcane.webp" },
+      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/fJJqx62fxJS60bzxFw4CYISnBT02/social-images/social-1781931086793-arcane.webp" },
     ],
     links: [
       {
