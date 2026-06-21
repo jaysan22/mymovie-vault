@@ -134,6 +134,7 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
                 <Th sortable onClick={() => toggleSort("imdb_rating")} active={sortKey === "imdb_rating"} dir={sortDir} className="text-right">IMDb</Th>
                 <Th sortable onClick={() => toggleSort("rotten_tomatoes")} active={sortKey === "rotten_tomatoes"} dir={sortDir} className="text-right">RT</Th>
                 <Th sortable onClick={() => toggleSort("metacritic")} active={sortKey === "metacritic"} dir={sortDir} className="text-right">MC</Th>
+                <Th sortable onClick={() => toggleSort("my_rating")} active={sortKey === "my_rating"} dir={sortDir}>My Rating</Th>
                 <Th>Streaming</Th>
                 <Th sortable onClick={() => toggleSort("recommended_by")} active={sortKey === "recommended_by"} dir={sortDir}>Rec by</Th>
                 <Th sortable onClick={() => toggleSort("priority")} active={sortKey === "priority"} dir={sortDir} className="text-right">Priority</Th>
