@@ -1,0 +1,1 @@
+ALTER TABLE public.titles ADD COLUMN my_rating numeric(2,1) CHECK (my_rating IS NULL OR (my_rating >= 0 AND my_rating <= 5));

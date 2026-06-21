@@ -5,10 +5,11 @@ import { ArrowUpDown, ArrowUp, ArrowDown, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { posterUrl, fmtRuntime, STATUSES, type Status, type Title } from "@/lib/titles";
+import { StarRating } from "@/components/star-rating";
 
 type SortKey =
   | "title" | "media_type" | "year" | "runtime_minutes"
-  | "imdb_rating" | "rotten_tomatoes" | "metacritic"
+  | "imdb_rating" | "rotten_tomatoes" | "metacritic" | "my_rating"
   | "recommended_by" | "priority" | "status" | "created_at";
 
 export function LibraryTable({ titles }: { titles: Title[] }) {
@@ -124,7 +125,7 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground bg-background/40">
-                <Th className="w-[52px]">&nbsp;</Th>
+                <Th className="w-[44px] min-w-[44px]">&nbsp;</Th>
                 <Th sortable onClick={() => toggleSort("title")} active={sortKey === "title"} dir={sortDir}>Title</Th>
                 <Th sortable onClick={() => toggleSort("media_type")} active={sortKey === "media_type"} dir={sortDir}>Type</Th>
                 <Th>Genre</Th>
@@ -133,6 +134,7 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
                 <Th sortable onClick={() => toggleSort("imdb_rating")} active={sortKey === "imdb_rating"} dir={sortDir} className="text-right">IMDb</Th>
                 <Th sortable onClick={() => toggleSort("rotten_tomatoes")} active={sortKey === "rotten_tomatoes"} dir={sortDir} className="text-right">RT</Th>
                 <Th sortable onClick={() => toggleSort("metacritic")} active={sortKey === "metacritic"} dir={sortDir} className="text-right">MC</Th>
+                <Th sortable onClick={() => toggleSort("my_rating")} active={sortKey === "my_rating"} dir={sortDir}>My Rating</Th>
                 <Th>Streaming</Th>
                 <Th sortable onClick={() => toggleSort("recommended_by")} active={sortKey === "recommended_by"} dir={sortDir}>Rec by</Th>
                 <Th sortable onClick={() => toggleSort("priority")} active={sortKey === "priority"} dir={sortDir} className="text-right">Priority</Th>
@@ -142,16 +144,18 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
             <tbody>
               {sorted.map((t) => (
                 <tr key={t.id} className="border-t border-border hover:bg-surface-hover group">
-                  <Td className="py-1.5">
-                    {t.poster_path ? (
-                      <img
-                        src={posterUrl(t.poster_path, "w92") || ""}
-                        alt=""
-                        className="w-8 h-12 object-cover rounded-sm"
-                      />
-                    ) : (
-                      <div className="w-8 h-12 bg-background rounded-sm" />
-                    )}
+                  <Td className="py-1.5 w-[44px] min-w-[44px]">
+                    <div className="w-10 h-[60px] shrink-0">
+                      {t.poster_path ? (
+                        <img
+                          src={posterUrl(t.poster_path, "w92") || ""}
+                          alt=""
+                          className="w-10 h-[60px] object-cover rounded-sm block"
+                        />
+                      ) : (
+                        <div className="w-10 h-[60px] bg-background rounded-sm" />
+                      )}
+                    </div>
                   </Td>
                   <Td>
                     <Link
@@ -171,6 +175,13 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
                   <Td className="text-right mono">{t.imdb_rating ?? "—"}</Td>
                   <Td className="text-right mono">{t.rotten_tomatoes != null ? `${t.rotten_tomatoes}%` : "—"}</Td>
                   <Td className="text-right mono">{t.metacritic ?? "—"}</Td>
+                  <Td>
+                    <StarRating
+                      value={(t as any).my_rating ?? null}
+                      size={14}
+                      onChange={(v) => update.mutate({ id: t.id, patch: { my_rating: v } as any })}
+                    />
+                  </Td>
                   <Td>
                     <div className="flex gap-1">
                       {(t.streaming as any[])?.slice(0, 4).map((p, i) => (
@@ -222,7 +233,7 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
               ))}
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={13} className="text-center py-12 text-muted-foreground text-sm">
+                  <td colSpan={14} className="text-center py-12 text-muted-foreground text-sm">
                     Nothing here yet. Search above to add a title.
                   </td>
                 </tr>

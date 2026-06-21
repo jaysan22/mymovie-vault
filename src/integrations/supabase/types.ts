@@ -26,6 +26,7 @@ export type Database = {
           imdb_rating: number | null
           media_type: string
           metacritic: number | null
+          my_rating: number | null
           notes: string | null
           poster_path: string | null
           priority: number | null
@@ -53,6 +54,7 @@ export type Database = {
           imdb_rating?: number | null
           media_type: string
           metacritic?: number | null
+          my_rating?: number | null
           notes?: string | null
           poster_path?: string | null
           priority?: number | null
@@ -80,6 +82,7 @@ export type Database = {
           imdb_rating?: number | null
           media_type?: string
           metacritic?: number | null
+          my_rating?: number | null
           notes?: string | null
           poster_path?: string | null
           priority?: number | null
