@@ -89,16 +89,17 @@ function Detail() {
 
   return (
     <AppShell>
-      {backdrop && (
-        <div className="relative h-56 sm:h-72 overflow-hidden border-b border-border">
-          <img src={backdrop} alt="" className="w-full h-full object-cover opacity-30" />
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/40 to-background" />
-        </div>
-      )}
-      <div className={cn("mx-auto max-w-[1200px] px-4 sm:px-6 pb-12", backdrop ? "-mt-32" : "py-8")}>
-        <Link to="/library" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-4">
-          <ArrowLeft className="w-3 h-3" /> Library
-        </Link>
+      <div className="relative">
+        {backdrop && (
+          <div className="absolute inset-x-0 top-0 h-56 sm:h-72 overflow-hidden border-b border-border pointer-events-none">
+            <img src={backdrop} alt="" className="w-full h-full object-cover opacity-25" />
+            <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/60 to-background" />
+          </div>
+        )}
+        <div className={cn("relative mx-auto max-w-[1200px] px-4 sm:px-6 pb-12", backdrop ? "pt-24 sm:pt-32" : "py-8")}>
+          <Link to="/library" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-4">
+            <ArrowLeft className="w-3 h-3" /> Library
+          </Link>
 
         <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6 lg:gap-8">
           <div>
