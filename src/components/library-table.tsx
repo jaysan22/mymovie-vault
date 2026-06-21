@@ -144,7 +144,7 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
             <tbody>
               {sorted.map((t) => (
                 <tr key={t.id} className="border-t border-border hover:bg-surface-hover group">
-                  <Td className="py-1.5" style={{ width: 44, minWidth: 44 }}>
+                  <Td className="py-1.5 w-[44px] min-w-[44px]">
                     <div className="w-10 h-[60px] shrink-0">
                       {t.poster_path ? (
                         <img
