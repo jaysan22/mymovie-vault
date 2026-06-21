@@ -50,6 +50,7 @@ function Detail() {
   const [priority, setPriority] = useState(5);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<Status>("Watchlist");
+  const [myRating, setMyRating] = useState<number | null>(null);
 
   useEffect(() => {
     if (!t) return;
@@ -57,6 +58,7 @@ function Detail() {
     setPriority(t.priority ?? 5);
     setNotes(t.notes ?? "");
     setStatus(t.status as Status);
+    setMyRating((t as any).my_rating ?? null);
   }, [t?.id]);
 
   const update = useMutation({
