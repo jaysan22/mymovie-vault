@@ -233,7 +233,7 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
               ))}
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={13} className="text-center py-12 text-muted-foreground text-sm">
+                  <td colSpan={14} className="text-center py-12 text-muted-foreground text-sm">
                     Nothing here yet. Search above to add a title.
                   </td>
                 </tr>
