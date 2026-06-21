@@ -176,6 +176,13 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
                   <Td className="text-right mono">{t.rotten_tomatoes != null ? `${t.rotten_tomatoes}%` : "—"}</Td>
                   <Td className="text-right mono">{t.metacritic ?? "—"}</Td>
                   <Td>
+                    <StarRating
+                      value={(t as any).my_rating ?? null}
+                      size={14}
+                      onChange={(v) => update.mutate({ id: t.id, patch: { my_rating: v } as any })}
+                    />
+                  </Td>
+                  <Td>
                     <div className="flex gap-1">
                       {(t.streaming as any[])?.slice(0, 4).map((p, i) => (
                         <img
