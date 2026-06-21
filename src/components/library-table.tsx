@@ -125,7 +125,7 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground bg-background/40">
-                <Th className="w-[52px]">&nbsp;</Th>
+                <Th className="w-[44px] min-w-[44px]">&nbsp;</Th>
                 <Th sortable onClick={() => toggleSort("title")} active={sortKey === "title"} dir={sortDir}>Title</Th>
                 <Th sortable onClick={() => toggleSort("media_type")} active={sortKey === "media_type"} dir={sortDir}>Type</Th>
                 <Th>Genre</Th>
