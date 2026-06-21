@@ -203,6 +203,16 @@ function Detail() {
                 />
               </Field>
 
+              <Field label={`My rating${myRating ? ` — ${myRating.toFixed(1)}/5` : ""}`}>
+                <StarRating
+                  value={myRating}
+                  onChange={(v) => { setMyRating(v); update.mutate({ my_rating: v } as any); }}
+                  size={24}
+                />
+              </Field>
+
+
+
               <Field label="Notes">
                 <textarea
                   value={notes}
