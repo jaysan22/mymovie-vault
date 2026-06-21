@@ -228,6 +228,10 @@ function Detail() {
   );
 }
 
+// __END__
+  );
+}
+
 function Rating({ label, value }: { label: string; value: string }) {
   return (
     <div>
