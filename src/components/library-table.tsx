@@ -5,10 +5,11 @@ import { ArrowUpDown, ArrowUp, ArrowDown, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { posterUrl, fmtRuntime, STATUSES, type Status, type Title } from "@/lib/titles";
+import { StarRating } from "@/components/star-rating";
 
 type SortKey =
   | "title" | "media_type" | "year" | "runtime_minutes"
-  | "imdb_rating" | "rotten_tomatoes" | "metacritic"
+  | "imdb_rating" | "rotten_tomatoes" | "metacritic" | "my_rating"
   | "recommended_by" | "priority" | "status" | "created_at";
 
 export function LibraryTable({ titles }: { titles: Title[] }) {
