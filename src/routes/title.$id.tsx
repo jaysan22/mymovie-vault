@@ -4,6 +4,7 @@ import { ArrowLeft, Trash2, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { StarRating } from "@/components/star-rating";
+import { SimilarTitles } from "@/components/similar-titles";
 import { posterUrl, backdropUrl, fmtRuntime, STATUSES, type Title, type Status } from "@/lib/titles";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
@@ -211,6 +212,19 @@ function Detail() {
                 />
               </Field>
 
+              {(t as any).watched_at && (
+                <div className="text-xs text-muted-foreground mono">
+                  Watched on{" "}
+                  <span className="text-foreground">
+                    {new Date((t as any).watched_at).toLocaleDateString(undefined, {
+                      year: "numeric", month: "short", day: "numeric",
+                    })}
+                  </span>
+                </div>
+              )}
+
+
+
 
 
               <Field label="Notes">
@@ -235,8 +249,11 @@ function Detail() {
             </div>
           </div>
           </div>
+
+          <SimilarTitles current={t} />
         </div>
       </div>
+
     </AppShell>
   );
 }

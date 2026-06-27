@@ -6,6 +6,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const nav = [
     { to: "/", label: "Dashboard" },
     { to: "/library", label: "Library" },
+    { to: "/browse", label: "Browse" },
   ];
   return (
     <div className="min-h-screen flex flex-col">
