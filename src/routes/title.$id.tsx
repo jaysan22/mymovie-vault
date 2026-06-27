@@ -4,6 +4,7 @@ import { ArrowLeft, Trash2, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { StarRating } from "@/components/star-rating";
+import { SimilarTitles } from "@/components/similar-titles";
 import { posterUrl, backdropUrl, fmtRuntime, STATUSES, type Title, type Status } from "@/lib/titles";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
