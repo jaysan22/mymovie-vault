@@ -246,10 +246,13 @@ function Detail() {
               >
                 <Trash2 className="w-3.5 h-3.5" /> Remove from library
               </button>
-            </div>
           </div>
           </div>
+
+          <SimilarTitles current={t} />
         </div>
+      </div>
+
       </div>
     </AppShell>
   );
