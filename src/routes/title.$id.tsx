@@ -246,6 +246,7 @@ function Detail() {
               >
                 <Trash2 className="w-3.5 h-3.5" /> Remove from library
               </button>
+            </div>
           </div>
           </div>
 
@@ -253,7 +254,6 @@ function Detail() {
         </div>
       </div>
 
-      </div>
     </AppShell>
   );
 }
