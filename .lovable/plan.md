@@ -1,96 +1,45 @@
+## Three additions to MovieVault
 
-# MovieVault — V1 Plan
+### 1. Auto watch date on rating
 
-A single-user, dark, spreadsheet-style watchlist for movies and shows. No login. Data auto-imported from TMDB (posters, genres, cast, runtime, streaming, IMDb rating) and OMDb (Rotten Tomatoes, Metacritic). You add only the personal fields: who recommended it, priority 1–10, status, notes.
+- Add a `watched_at` auto-update: when `my_rating` goes from null → a value (or status changes to "Watched"), set `watched_at = now()` if it's currently null. Implemented as a Postgres trigger on `titles` so it works no matter where the update comes from.
+- Surface `watched_at` in the title detail "Your tracking" panel as a small read-only line ("Watched on Jun 12, 2026") with a tiny "clear" button, and add a `Watched` column option to the library table sort keys (no new visible column needed unless you want one — let me know).
 
-## Scope (V1 only)
+### 2. Browse page (Netflix-style by genre)
 
-In:
-- Library table with sort + filter
-- Add movie/show via search → auto-import metadata
-- Detail page with poster, synopsis, ratings, cast, your data
-- Stats cards on dashboard
-- Mobile responsive
+New route `/browse` added to the top nav next to Library.
 
-Out (deferred to V2/V3):
-- AI taste engine, Movie Night picker, Tinder swipe, AI chat, multi-user/login.
+Layout:
+```text
+[ Continue / Watchlist ]  ── horizontal row of poster cards
+[ Drama ]                 ── horizontal row
+[ Sci-Fi ]                ── horizontal row
+[ Comedy ]                ── …
+```
 
-## Screens
+- One horizontal scrollable row per genre, built from the genres already on your titles (no hardcoded list — derived from data).
+- Poster-only cards (fixed size, same 2:3 ratio as the table thumb but larger), title + year on hover, click → existing detail page.
+- Uses the existing embla `Carousel` component already in the project, with prev/next arrows on hover and snap scrolling. Dark surface, no gradients or oversized hero — stays consistent with the current charcoal/amber theme.
+- Extra top row "Your Watchlist" pinned first, showing titles with `status = 'Watchlist'` sorted by priority desc.
+- Empty genres are hidden.
 
-1. **Dashboard (`/`)**
-   - Search bar (queries TMDB live, results dropdown → click adds to library)
-   - Quick actions: Add Movie, Add Show
-   - Stats cards: Movies to Watch, Shows to Watch, Watched This Year, Avg Personal Rating, Top Genre
-   - Recently added strip
+### 3. "You may also like" on detail page
 
-2. **Library (`/library`)** — the heart
-   - Dense dark-grey table (Notion/Airtable feel, not Netflix)
-   - Columns: Poster (sm), Title, Type, Genre, Year, Runtime, IMDb, RT, Metacritic, Streaming (logos), Recommended By, Priority, Status
-   - Click any column header to sort
-   - Filter chips bar: Movies | Shows | Netflix | Disney+ | Prime | Apple TV+ | Sci-Fi | Action | Comedy | Family | Under 2h | by recommender
-   - Status quick-toggle inline (Watchlist / Watching / Watched / Dropped)
-   - Priority inline editable (1–10)
+At the bottom of `/title/$id`, a single horizontal row of up to 12 suggestions.
 
-3. **Detail (`/title/$id`)**
-   - Poster, title, year, runtime, genres, trailer (YouTube embed from TMDB videos)
-   - Synopsis
-   - Ratings row: IMDb, Rotten Tomatoes, Metacritic
-   - Director, top cast
-   - Streaming availability (JustWatch via TMDB `/watch/providers`, region = your country)
-   - Your data panel: Recommended By, Priority (1–10 slider), Status, Notes
-   - Delete button
+Scoring (all done in-memory from your own library — no extra TMDB calls in V1):
+- +3 per shared genre
+- +2 if same director
+- +1 per shared cast member (capped at 3)
+- +1 if same media_type
+- Exclude the current title and anything with `status = 'Watched'` or `'Dropped'`
+- Sort by score desc, tiebreak by IMDb rating
 
-4. **Add flow** — modal from search result
-   - Auto-fills everything from TMDB + OMDb
-   - You only fill: Recommended By, Priority, Notes
-   - Save
+Rendered as the same poster card used on the browse page. If fewer than 3 matches exist, the section is hidden (avoids a lonely-looking row early on).
 
-## Data model (Lovable Cloud)
+### Technical notes
 
-Single table `titles` (no auth — single user):
-- `id` uuid pk
-- `tmdb_id` int, `imdb_id` text, `media_type` text ('movie'|'tv')
-- `title`, `year`, `runtime_minutes`, `poster_path`, `backdrop_path`
-- `genres` text[], `director`, `cast` text[]
-- `synopsis`, `trailer_key` text
-- `imdb_rating` numeric, `rotten_tomatoes` int, `metacritic` int
-- `streaming` jsonb (array of `{provider, logo}`)
-- `recommended_by` text, `priority` int (1–10), `status` text default 'Watchlist', `notes` text
-- `created_at`, `updated_at`
-- Public-read/write policies (single-user app, no auth). GRANTs to anon + authenticated.
-
-## Backend (TanStack server functions)
-
-- `searchTitles(query)` → TMDB multi-search; returns lightweight list for the search dropdown
-- `importTitle(tmdbId, mediaType)` → fetches TMDB details + credits + videos + watch/providers, then OMDb by IMDb id for RT/Metacritic; inserts into `titles`; returns row
-- `updateTitle(id, patch)` → personal fields only
-- `deleteTitle(id)`
-- All read via Supabase client directly with publishable key (single-user, public RLS)
-
-## Secrets needed
-
-- `TMDB_API_KEY` (free, https://www.themoviedb.org/settings/api)
-- `OMDB_API_KEY` (free, https://www.omdbapi.com/apikey.aspx — 1000/day)
-
-I'll prompt you to add both after you approve the plan.
-
-## Design direction
-
-- Background `#0E0E10`, surface `#17171A`, row hover `#1F1F23`, border `#26262B`
-- Text primary `#EDEDEF`, muted `#8A8A93`
-- Accent: a single warm amber `#E4B062` for priority/CTA (not generic purple/indigo)
-- Font: Inter for body, JetBrains Mono for numeric columns (ratings, runtime, year) — reinforces the spreadsheet feel
-- Tight row height (~44px), small posters (32×48), zebra off, hairline borders only
-- Status pills: subtle filled chips, not bright
-- No gradients, no glow, no rounded-3xl cards
-
-## Tech notes
-
-- Stack: existing TanStack Start + Lovable Cloud (Supabase under the hood)
-- TanStack Query for table data; URL search params for sort/filter state so views are shareable/bookmarkable
-- Server functions call TMDB/OMDb (keys never reach client)
-- Streaming region defaults to `US`; easy to change later
-
-## Out of scope (will not build now)
-
-Login, AI chat, Movie Night picker, Tinder swipe, taste profile, group matching. Schema and routes will be structured so V2 can layer on without rewrites.
+- Migration: trigger `set_watched_at_on_rating` on `titles` BEFORE UPDATE — sets `NEW.watched_at = now()` when `OLD.my_rating IS NULL AND NEW.my_rating IS NOT NULL` and `NEW.watched_at IS NULL`; also when status transitions to `Watched`.
+- New files: `src/routes/browse.tsx`, `src/components/poster-card.tsx`, `src/components/title-carousel.tsx`, `src/components/similar-titles.tsx`.
+- Edits: `app-shell.tsx` (add Browse nav), `title.$id.tsx` (mount SimilarTitles + show watched_at), `library-table.tsx` (add watched sort key).
+- No new API keys, no TMDB recommendations endpoint — keeps it offline-friendly and instant.
