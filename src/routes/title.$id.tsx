@@ -212,6 +212,19 @@ function Detail() {
                 />
               </Field>
 
+              {(t as any).watched_at && (
+                <div className="text-xs text-muted-foreground mono">
+                  Watched on{" "}
+                  <span className="text-foreground">
+                    {new Date((t as any).watched_at).toLocaleDateString(undefined, {
+                      year: "numeric", month: "short", day: "numeric",
+                    })}
+                  </span>
+                </div>
+              )}
+
+
+
 
 
               <Field label="Notes">
