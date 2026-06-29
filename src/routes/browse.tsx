@@ -1,19 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, queryOptions } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { TitleCarousel } from "@/components/title-carousel";
+import { useTitlesQuery } from "@/hooks/use-titles-store";
 import type { Title } from "@/lib/titles";
-
-const titlesQuery = queryOptions({
-  queryKey: ["titles"],
-  queryFn: async () => {
-    const { data, error } = await supabase.from("titles").select("*").order("created_at", { ascending: false });
-    if (error) throw error;
-    return (data ?? []) as Title[];
-  },
-});
 
 export const Route = createFileRoute("/browse")({
   head: () => ({
@@ -26,7 +16,7 @@ export const Route = createFileRoute("/browse")({
 });
 
 function Browse() {
-  const { data: titles = [] } = useQuery(titlesQuery);
+  const { data: titles = [] } = useTitlesQuery();
 
   const rows = useMemo(() => {
     const watchlist = titles

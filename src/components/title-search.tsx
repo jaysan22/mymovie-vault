@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation } from "@tanstack/react-query";
 import { Search, Plus, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { searchTitlesFn, importTitleFn } from "@/lib/titles.functions";
+import { searchTitlesFn } from "@/lib/titles.functions";
 import { posterUrl } from "@/lib/titles";
+import { useAddTitleFromHit } from "@/hooks/use-titles-store";
 
 type Hit = {
   tmdb_id: number;
@@ -22,6 +22,7 @@ export function TitleSearch({ onAdded }: { onAdded?: () => void }) {
   const [addingId, setAddingId] = useState<number | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const addMut = useAddTitleFromHit();
 
   useEffect(() => {
     if (!q.trim()) {
@@ -51,21 +52,25 @@ export function TitleSearch({ onAdded }: { onAdded?: () => void }) {
     return () => window.removeEventListener("click", onClick);
   }, []);
 
-  const addMut = useMutation({
-    mutationFn: (hit: Hit) =>
-      importTitleFn({ data: { tmdbId: hit.tmdb_id, mediaType: hit.media_type } }),
-    onSuccess: (row: any) => {
-      setQ("");
-      setOpen(false);
-      setAddingId(null);
-      onAdded?.();
-      if (row?.id) navigate({ to: "/title/$id", params: { id: row.id } });
-    },
-    onError: (e) => {
-      console.error(e);
-      setAddingId(null);
-    },
-  });
+  function pick(hit: Hit) {
+    setAddingId(hit.tmdb_id);
+    addMut.mutate(
+      { tmdbId: hit.tmdb_id, mediaType: hit.media_type },
+      {
+        onSuccess: (row: any) => {
+          setQ("");
+          setOpen(false);
+          setAddingId(null);
+          onAdded?.();
+          if (row?.id) navigate({ to: "/title/$id", params: { id: row.id } });
+        },
+        onError: (e) => {
+          console.error(e);
+          setAddingId(null);
+        },
+      },
+    );
+  }
 
   return (
     <div ref={wrapRef} className="relative">
@@ -88,10 +93,7 @@ export function TitleSearch({ onAdded }: { onAdded?: () => void }) {
             <button
               key={`${h.media_type}-${h.tmdb_id}`}
               disabled={addingId !== null}
-              onClick={() => {
-                setAddingId(h.tmdb_id);
-                addMut.mutate(h);
-              }}
+              onClick={() => pick(h)}
               className={cn(
                 "w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-surface-hover border-b border-border last:border-0 transition-colors",
                 addingId === h.tmdb_id && "opacity-60",

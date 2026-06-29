@@ -1,22 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, queryOptions } from "@tanstack/react-query";
 import { Film, Tv, Star, TrendingUp } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { TitleSearch } from "@/components/title-search";
-import { posterUrl, type Title } from "@/lib/titles";
-
-const titlesQuery = queryOptions({
-  queryKey: ["titles"],
-  queryFn: async () => {
-    const { data, error } = await supabase
-      .from("titles")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) throw error;
-    return (data ?? []) as Title[];
-  },
-});
+import { posterUrl } from "@/lib/titles";
+import { useTitlesQuery } from "@/hooks/use-titles-store";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -29,7 +16,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Dashboard() {
-  const { data: titles = [] } = useQuery(titlesQuery);
+  const { data: titles = [] } = useTitlesQuery();
 
   const moviesToWatch = titles.filter(t => t.media_type === "movie" && t.status === "Watchlist").length;
   const showsToWatch = titles.filter(t => t.media_type === "tv" && t.status === "Watchlist").length;

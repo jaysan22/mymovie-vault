@@ -1,13 +1,21 @@
+import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
+import { LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth-context";
+import { AuthDialog } from "@/components/auth-dialog";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { user, signOut, loading } = useAuth();
+  const [authOpen, setAuthOpen] = useState(false);
+
   const nav = [
     { to: "/", label: "Dashboard" },
     { to: "/library", label: "Library" },
     { to: "/browse", label: "Browse" },
   ];
+
   return (
     <div className="min-h-screen flex flex-col">
       <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
@@ -37,9 +45,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
           </nav>
+
+          <div className="ml-auto flex items-center gap-2">
+            {loading ? null : user ? (
+              <>
+                <span className="hidden sm:inline text-xs text-muted-foreground mono truncate max-w-[180px]">
+                  {user.email}
+                </span>
+                <button
+                  onClick={() => signOut()}
+                  title="Sign out"
+                  className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-sm text-muted-foreground hover:text-foreground hover:bg-surface transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Sign out</span>
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setAuthOpen(true)}
+                className="text-xs px-3 py-1.5 rounded-sm bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                Sign in
+              </button>
+            )}
+          </div>
         </div>
       </header>
       <main className="flex-1">{children}</main>
+      <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
     </div>
   );
 }
