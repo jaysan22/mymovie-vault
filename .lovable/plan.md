@@ -1,45 +1,66 @@
-## Three additions to MovieVault
 
-### 1. Auto watch date on rating
+## Goal
 
-- Add a `watched_at` auto-update: when `my_rating` goes from null → a value (or status changes to "Watched"), set `watched_at = now()` if it's currently null. Implemented as a Postgres trigger on `titles` so it works no matter where the update comes from.
-- Surface `watched_at` in the title detail "Your tracking" panel as a small read-only line ("Watched on Jun 12, 2026") with a tiny "clear" button, and add a `Watched` column option to the library table sort keys (no new visible column needed unless you want one — let me know).
+Add accounts to MovieVault. Guests use the app with data in local storage; signing in syncs their library to their account and merges any existing local titles on first sign-in. No landing page — same app shell, with a Sign in button in the header that opens a modal.
 
-### 2. Browse page (Netflix-style by genre)
+## Auth setup
 
-New route `/browse` added to the top nav next to Library.
+- Enable Lovable Cloud email/password + Google (managed). Configure via `supabase--configure_social_auth` with `providers: ["google"]`.
+- Sign-in UI is a modal (`src/components/auth-dialog.tsx`) opened from a header button — no separate `/auth` route, no landing page.
+- Header (`app-shell.tsx`): when signed out → "Sign in" button; when signed in → user email + "Sign out".
+- Google sign-in uses `lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin })`. Email/password uses `supabase.auth.signUp` / `signInWithPassword`.
 
-Layout:
-```text
-[ Continue / Watchlist ]  ── horizontal row of poster cards
-[ Drama ]                 ── horizontal row
-[ Sci-Fi ]                ── horizontal row
-[ Comedy ]                ── …
-```
+## Data model
 
-- One horizontal scrollable row per genre, built from the genres already on your titles (no hardcoded list — derived from data).
-- Poster-only cards (fixed size, same 2:3 ratio as the table thumb but larger), title + year on hover, click → existing detail page.
-- Uses the existing embla `Carousel` component already in the project, with prev/next arrows on hover and snap scrolling. Dark surface, no gradients or oversized hero — stays consistent with the current charcoal/amber theme.
-- Extra top row "Your Watchlist" pinned first, showing titles with `status = 'Watchlist'` sorted by priority desc.
-- Empty genres are hidden.
+Add ownership to `titles`:
 
-### 3. "You may also like" on detail page
+- Add nullable `user_id uuid references auth.users(id) on delete cascade`.
+- Backfill: existing rows stay `user_id = null` (treated as legacy/public — we'll just leave them; new signed-in users won't see them).
+- Rewrite RLS — remove the current public-everything policies:
+  - `SELECT/INSERT/UPDATE/DELETE` policies: `auth.uid() = user_id`.
+  - Grants: `GRANT ... TO authenticated`, drop `anon` access.
+- Trigger `set_user_id_on_insert` to default `NEW.user_id = auth.uid()` when null.
 
-At the bottom of `/title/$id`, a single horizontal row of up to 12 suggestions.
+## Guest mode (local storage)
 
-Scoring (all done in-memory from your own library — no extra TMDB calls in V1):
-- +3 per shared genre
-- +2 if same director
-- +1 per shared cast member (capped at 3)
-- +1 if same media_type
-- Exclude the current title and anything with `status = 'Watched'` or `'Dropped'`
-- Sort by score desc, tiebreak by IMDb rating
+- New `src/lib/titles-store.ts` abstraction with two backends:
+  - `remote`: current Supabase calls.
+  - `local`: `localStorage` key `mv:titles:v1` storing the full array; same CRUD shape.
+- A `useTitlesStore()` hook picks backend based on `useAuth()` state.
+- `searchTitlesFn` stays server-side (TMDB/OMDb need keys). `importTitleFn` splits:
+  - Signed in → insert into DB as today (with `user_id`).
+  - Guest → server returns the enriched metadata only; client writes to local storage.
+- All routes (`/`, `/library`, `/browse`, `/title/$id`) consume `useTitlesStore()` instead of querying Supabase directly. Detail route looks up by id in whichever store is active.
 
-Rendered as the same poster card used on the browse page. If fewer than 3 matches exist, the section is hidden (avoids a lonely-looking row early on).
+## Auto-import on sign-in
 
-### Technical notes
+- `src/lib/auth-context.tsx`: wraps app, exposes `{ user, signIn, signUp, signInGoogle, signOut }`, subscribes to `onAuthStateChange` per the integration rules (filter to `SIGNED_IN`/`SIGNED_OUT`/`USER_UPDATED`).
+- On `SIGNED_IN`, if `localStorage` has guest titles:
+  - Call new server fn `bulkImportTitlesFn` (auth-required) that inserts the array with `user_id = auth.uid()`, skipping `(tmdb_id, media_type)` duplicates already in the user's library.
+  - On success, clear `mv:titles:v1` and toast "Imported N titles to your account".
+- On `SIGNED_OUT`, switch back to local storage (kept across sign-outs; if empty, app is empty as requested).
 
-- Migration: trigger `set_watched_at_on_rating` on `titles` BEFORE UPDATE — sets `NEW.watched_at = now()` when `OLD.my_rating IS NULL AND NEW.my_rating IS NOT NULL` and `NEW.watched_at IS NULL`; also when status transitions to `Watched`.
-- New files: `src/routes/browse.tsx`, `src/components/poster-card.tsx`, `src/components/title-carousel.tsx`, `src/components/similar-titles.tsx`.
-- Edits: `app-shell.tsx` (add Browse nav), `title.$id.tsx` (mount SimilarTitles + show watched_at), `library-table.tsx` (add watched sort key).
-- No new API keys, no TMDB recommendations endpoint — keeps it offline-friendly and instant.
+## Files
+
+New:
+- `src/components/auth-dialog.tsx` — modal with Sign in / Create account tabs + Google button.
+- `src/lib/auth-context.tsx` — provider + `useAuth` hook + sign-in merge effect.
+- `src/lib/titles-store.ts` + `src/hooks/use-titles-store.ts` — local/remote abstraction.
+- `src/lib/titles-local.ts` — local-storage CRUD helpers.
+- Migration: add `user_id`, default trigger, replace RLS policies, adjust grants.
+
+Edited:
+- `src/components/app-shell.tsx` — auth button + user menu.
+- `src/routes/__root.tsx` — wrap with `AuthProvider`, add `onAuthStateChange` (single subscriber).
+- `src/routes/index.tsx`, `library.tsx`, `browse.tsx`, `title.$id.tsx` — use store hook.
+- `src/lib/titles.functions.ts` — add `requireSupabaseAuth` to mutating fns; add `bulkImportTitlesFn`; keep `searchTitlesFn` public; split `importTitleFn` into `fetchTitleMetadataFn` (public) + signed-in insert path.
+
+## Out of scope
+
+- Profiles table (not needed — only `auth.users` + `titles.user_id`).
+- Password reset page, email confirmations UI, social providers beyond Google.
+- Sharing libraries between users.
+
+## Design
+
+No visual overhaul. Auth modal reuses existing `Dialog`, `Input`, `Button` with charcoal surface + amber accent. Header gets a single ghost button on the right.
