@@ -40,6 +40,7 @@ export type Database = {
           tmdb_id: number
           trailer_key: string | null
           updated_at: string
+          user_id: string | null
           watched_at: string | null
           year: number | null
         }
@@ -68,6 +69,7 @@ export type Database = {
           tmdb_id: number
           trailer_key?: string | null
           updated_at?: string
+          user_id?: string | null
           watched_at?: string | null
           year?: number | null
         }
@@ -96,6 +98,7 @@ export type Database = {
           tmdb_id?: number
           trailer_key?: string | null
           updated_at?: string
+          user_id?: string | null
           watched_at?: string | null
           year?: number | null
         }
