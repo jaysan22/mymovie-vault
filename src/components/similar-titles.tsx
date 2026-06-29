@@ -1,20 +1,10 @@
-import { useQuery, queryOptions } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { TitleCarousel } from "@/components/title-carousel";
+import { useTitlesQuery } from "@/hooks/use-titles-store";
 import type { Title } from "@/lib/titles";
 
-const titlesQuery = queryOptions({
-  queryKey: ["titles"],
-  queryFn: async () => {
-    const { data, error } = await supabase.from("titles").select("*");
-    if (error) throw error;
-    return (data ?? []) as Title[];
-  },
-});
-
 export function SimilarTitles({ current }: { current: Title }) {
-  const { data: all = [] } = useQuery(titlesQuery);
+  const { data: all = [] } = useTitlesQuery();
 
   const similar = useMemo(() => {
     const curGenres = new Set(current.genres ?? []);

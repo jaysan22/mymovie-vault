@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpDown, ArrowUp, ArrowDown, X } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { posterUrl, fmtRuntime, STATUSES, type Status, type Title } from "@/lib/titles";
 import { StarRating } from "@/components/star-rating";
+import { useUpdateTitle } from "@/hooks/use-titles-store";
 
 type SortKey =
   | "title" | "media_type" | "year" | "runtime_minutes"
@@ -13,7 +12,6 @@ type SortKey =
   | "recommended_by" | "priority" | "status" | "created_at";
 
 export function LibraryTable({ titles }: { titles: Title[] }) {
-  const qc = useQueryClient();
   const [sortKey, setSortKey] = useState<SortKey>("created_at");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [type, setType] = useState<"all" | "movie" | "tv">("all");
@@ -76,13 +74,7 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
     }
   }
 
-  const update = useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Title> }) => {
-      const { error } = await supabase.from("titles").update(patch).eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["titles"] }),
-  });
+  const update = useUpdateTitle();
 
   const hasFilter =
     type !== "all" || statusFilter !== "all" || provider || genre || recommender || shortOnly;

@@ -1,24 +1,12 @@
-import { createFileRoute, Link, useNavigate, notFound } from "@tanstack/react-router";
-import { useQuery, useMutation, useQueryClient, queryOptions } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Trash2, Star } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { StarRating } from "@/components/star-rating";
 import { SimilarTitles } from "@/components/similar-titles";
 import { posterUrl, backdropUrl, fmtRuntime, STATUSES, type Title, type Status } from "@/lib/titles";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
-
-const titleQuery = (id: string) =>
-  queryOptions({
-    queryKey: ["title", id],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("titles").select("*").eq("id", id).maybeSingle();
-      if (error) throw error;
-      if (!data) throw notFound();
-      return data as Title;
-    },
-  });
+import { useTitleById, useUpdateTitle, useDeleteTitle } from "@/hooks/use-titles-store";
 
 export const Route = createFileRoute("/title/$id")({
   component: Detail,
@@ -43,9 +31,8 @@ export const Route = createFileRoute("/title/$id")({
 
 function Detail() {
   const { id } = Route.useParams();
-  const qc = useQueryClient();
   const navigate = useNavigate();
-  const { data: t } = useQuery(titleQuery(id));
+  const { title: t, isLoading } = useTitleById(id);
 
   const [recBy, setRecBy] = useState("");
   const [priority, setPriority] = useState(5);
@@ -62,30 +49,21 @@ function Detail() {
     setMyRating((t as any).my_rating ?? null);
   }, [t?.id]);
 
-  const update = useMutation({
-    mutationFn: async (patch: Partial<Title>) => {
-      const { error } = await supabase.from("titles").update(patch).eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["title", id] });
-      qc.invalidateQueries({ queryKey: ["titles"] });
-    },
-  });
+  const update = useUpdateTitle();
+  const del = useDeleteTitle();
 
-  const del = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("titles").delete().eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["titles"] });
-      navigate({ to: "/library" });
-    },
-  });
+  function patch(p: Partial<Title>) {
+    update.mutate({ id, patch: p });
+  }
 
   if (!t) {
-    return <AppShell><div className="py-20 text-center text-muted-foreground text-sm">Loading…</div></AppShell>;
+    return (
+      <AppShell>
+        <div className="py-20 text-center text-muted-foreground text-sm">
+          {isLoading ? "Loading…" : "Title not found in your library."}
+        </div>
+      </AppShell>
+    );
   }
 
   const backdrop = backdropUrl(t.backdrop_path);
@@ -178,7 +156,7 @@ function Detail() {
                   <input
                     value={recBy}
                     onChange={(e) => setRecBy(e.target.value)}
-                    onBlur={() => recBy !== (t.recommended_by ?? "") && update.mutate({ recommended_by: recBy || null })}
+                    onBlur={() => recBy !== (t.recommended_by ?? "") && patch({ recommended_by: recBy || null })}
                     placeholder="—"
                     className="w-full bg-background border border-border rounded-sm px-2 py-1.5 text-sm focus:outline-none focus:border-primary/60"
                   />
@@ -186,7 +164,7 @@ function Detail() {
                 <Field label="Status">
                   <select
                     value={status}
-                    onChange={(e) => { const v = e.target.value as Status; setStatus(v); update.mutate({ status: v }); }}
+                    onChange={(e) => { const v = e.target.value as Status; setStatus(v); patch({ status: v }); }}
                     className="w-full bg-background border border-border rounded-sm px-2 py-1.5 text-sm focus:outline-none focus:border-primary/60"
                   >
                     {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
@@ -198,8 +176,8 @@ function Detail() {
                 <input
                   type="range" min={1} max={10} value={priority}
                   onChange={(e) => setPriority(parseInt(e.target.value))}
-                  onMouseUp={() => update.mutate({ priority })}
-                  onTouchEnd={() => update.mutate({ priority })}
+                  onMouseUp={() => patch({ priority })}
+                  onTouchEnd={() => patch({ priority })}
                   className="w-full accent-primary"
                 />
               </Field>
@@ -207,7 +185,7 @@ function Detail() {
               <Field label={`My rating${myRating ? ` — ${myRating.toFixed(1)}/5` : ""}`}>
                 <StarRating
                   value={myRating}
-                  onChange={(v) => { setMyRating(v); update.mutate({ my_rating: v } as any); }}
+                  onChange={(v) => { setMyRating(v); patch({ my_rating: v } as any); }}
                   size={24}
                 />
               </Field>
@@ -223,15 +201,11 @@ function Detail() {
                 </div>
               )}
 
-
-
-
-
               <Field label="Notes">
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  onBlur={() => notes !== (t.notes ?? "") && update.mutate({ notes: notes || null })}
+                  onBlur={() => notes !== (t.notes ?? "") && patch({ notes: notes || null })}
                   rows={3}
                   placeholder="Anything to remember…"
                   className="w-full bg-background border border-border rounded-sm px-2 py-1.5 text-sm focus:outline-none focus:border-primary/60 resize-y"
@@ -241,7 +215,11 @@ function Detail() {
 
             <div className="pt-2">
               <button
-                onClick={() => { if (confirm(`Remove "${t.title}" from your library?`)) del.mutate(); }}
+                onClick={() => {
+                  if (confirm(`Remove "${t.title}" from your library?`)) {
+                    del.mutate(id, { onSuccess: () => navigate({ to: "/library" }) });
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 text-xs text-destructive/80 hover:text-destructive"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Remove from library
@@ -257,8 +235,6 @@ function Detail() {
     </AppShell>
   );
 }
-
-
 
 function Rating({ label, value }: { label: string; value: string }) {
   return (
