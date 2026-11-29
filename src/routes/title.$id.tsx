@@ -14,7 +14,7 @@ export const Route = createFileRoute("/title/$id")({
     <AppShell>
       <div className="max-w-md mx-auto py-20 text-center">
         <h2 className="text-lg font-semibold">Could not load title</h2>
-        <p className="text-sm text-muted-foreground mt-2">{error.message}</p>
+        <p className="text-sm text-muted-foreground mt-2">{error instanceof Error ? error.message : "Something went wrong"}</p>
         <Link to="/library" className="text-primary text-sm mt-4 inline-block">Back to library</Link>
       </div>
     </AppShell>

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export const searchTitlesFn = createServerFn({ method: "GET" })
-  .inputValidator((d: { query: string }) => z.object({ query: z.string() }).parse(d))
+  .validator((d: { query: string }) => z.object({ query: z.string() }).parse(d))
   .handler(async ({ data }) => {
     const { searchMulti } = await import("./tmdb.server");
     return searchMulti(data.query);
@@ -12,7 +12,7 @@ export const searchTitlesFn = createServerFn({ method: "GET" })
 // Public: fetch enriched metadata for a TMDB title. Used by both guest and
 // signed-in flows. Does NOT touch the database.
 export const fetchTitleMetadataFn = createServerFn({ method: "POST" })
-  .inputValidator((d: { tmdbId: number; mediaType: "movie" | "tv" }) =>
+  .validator((d: { tmdbId: number; mediaType: "movie" | "tv" }) =>
     z.object({
       tmdbId: z.number(),
       mediaType: z.enum(["movie", "tv"]),
@@ -26,7 +26,7 @@ export const fetchTitleMetadataFn = createServerFn({ method: "POST" })
 // Auth-required: insert a single enriched row for the signed-in user.
 export const insertTitleFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { meta: any; recommendedBy?: string; priority?: number; notes?: string }) =>
+  .validator((d: { meta: any; recommendedBy?: string; priority?: number; notes?: string }) =>
     z.object({
       meta: z.any(),
       recommendedBy: z.string().optional(),
@@ -55,7 +55,7 @@ export const insertTitleFn = createServerFn({ method: "POST" })
 // Skips rows already in the user's library by (tmdb_id, media_type).
 export const bulkInsertTitlesFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { rows: any[] }) => z.object({ rows: z.array(z.any()) }).parse(d))
+  .validator((d: { rows: any[] }) => z.object({ rows: z.array(z.any()) }).parse(d))
   .handler(async ({ data, context }) => {
     if (!data.rows.length) return { inserted: 0 };
     const cleaned = data.rows.map((r: any) => {
