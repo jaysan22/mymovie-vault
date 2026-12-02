@@ -3,6 +3,7 @@ import { Film, Tv, Star, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { TitleSearch } from "@/components/title-search";
 import { TitleLink } from "@/components/title-link";
+import { Skeleton } from "@/components/ui/skeleton";
 import { posterUrl } from "@/lib/titles";
 import { useTitlesQuery } from "@/hooks/use-titles-store";
 
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Dashboard() {
-  const { data: titles = [] } = useTitlesQuery();
+  const { data: titles = [], isPending } = useTitlesQuery();
 
   const moviesToWatch = titles.filter(t => t.media_type === "movie" && t.status === "Watchlist").length;
   const showsToWatch = titles.filter(t => t.media_type === "tv" && t.status === "Watchlist").length;
@@ -39,16 +40,17 @@ function Dashboard() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 py-8 space-y-8">
+      {/* Search first. On phones the stats move below "Recently added". */}
+      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 py-4 md:py-8 flex flex-col gap-6 md:gap-8">
         <section className="space-y-4">
-          <div>
+          <div className="hidden md:block">
             <h1 className="text-2xl font-semibold tracking-tight">Your library</h1>
             <p className="text-sm text-muted-foreground mt-1">Search any movie or show. We pull posters, ratings and where to stream.</p>
           </div>
           <TitleSearch />
         </section>
 
-        <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <section className="order-3 md:order-none -mx-4 px-4 md:mx-0 md:px-0 flex md:grid md:grid-cols-5 gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Stat icon={<Film className="w-4 h-4" />} label="Movies to watch" value={moviesToWatch} />
           <Stat icon={<Tv className="w-4 h-4" />} label="Shows to watch" value={showsToWatch} />
           <Stat icon={<Star className="w-4 h-4" />} label={`Watched ${year}`} value={watchedThisYear} />
@@ -61,12 +63,18 @@ function Dashboard() {
             <h2 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">Recently added</h2>
             <Link to="/library" className="text-xs text-primary hover:underline">Open library →</Link>
           </div>
-          {recent.length === 0 ? (
+          {isPending ? (
+            <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+              {Array.from({ length: 8 }, (_, i) => (
+                <Skeleton key={i} className="aspect-[2/3]" />
+              ))}
+            </div>
+          ) : recent.length === 0 ? (
             <div className="border border-dashed border-border rounded-md py-16 text-center text-sm text-muted-foreground">
               Empty. Search a title above to get started.
             </div>
           ) : (
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+            <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
               {recent.map(t => (
                 <TitleLink key={t.id} title={t} className="group block">
                   <div className="aspect-[2/3] bg-surface rounded-md overflow-hidden border border-border group-hover:border-primary/50 transition-colors">
@@ -94,7 +102,7 @@ function Dashboard() {
 
 function Stat({ icon, label, value, small }: { icon: React.ReactNode; label: string; value: React.ReactNode; small?: boolean }) {
   return (
-    <div className="bg-surface border border-border rounded-md p-3">
+    <div className="bg-surface border border-border rounded-md p-3 min-w-[132px] shrink-0 md:min-w-0">
       <div className="flex items-center gap-1.5 text-muted-foreground text-xs">{icon}<span>{label}</span></div>
       <div className={small ? "mt-1 text-base font-medium truncate" : "mt-1 text-2xl font-semibold mono"}>{value}</div>
     </div>
