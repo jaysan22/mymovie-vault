@@ -1,10 +1,10 @@
 import { useRef, useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PosterCard } from "@/components/poster-card";
-import type { Title } from "@/lib/titles";
+import type { TitleListItem } from "@/lib/titles";
 import { cn } from "@/lib/utils";
 
-export function TitleCarousel({ label, titles }: { label: string; titles: Title[] }) {
+export function TitleCarousel({ label, titles }: { label: string; titles: TitleListItem[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);

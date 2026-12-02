@@ -1,48 +1,52 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Search, Plus, Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Search, Plus, Loader2, Check, X } from "lucide-react";
 import { searchTitlesFn } from "@/lib/titles.functions";
-import { posterUrl } from "@/lib/titles";
-import { useAddTitleFromHit } from "@/hooks/use-titles-store";
+import { posterUrl, type SearchHit } from "@/lib/titles";
+import { cn } from "@/lib/utils";
+import { useQuickAdd, useTitlesQuery } from "@/hooks/use-titles-store";
 
-type Hit = {
-  tmdb_id: number;
-  media_type: "movie" | "tv";
-  title: string;
-  year: number | null;
-  poster_path: string | null;
-};
+// Used by the bottom nav to focus the search box.
+export const SEARCH_INPUT_ID = "title-search-input";
 
-export function TitleSearch({ onAdded }: { onAdded?: () => void }) {
+const hitKey = (h: { media_type: string; tmdb_id: number }) => `${h.media_type}-${h.tmdb_id}`;
+
+export function TitleSearch() {
   const [q, setQ] = useState("");
+  const [debounced, setDebounced] = useState("");
   const [open, setOpen] = useState(false);
-  const [hits, setHits] = useState<Hit[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [addingId, setAddingId] = useState<number | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
-  const addMut = useAddTitleFromHit();
+  const quickAdd = useQuickAdd();
+  const { data: library = [] } = useTitlesQuery();
 
+  // Wait until typing pauses before searching.
   useEffect(() => {
-    if (!q.trim()) {
-      setHits([]);
-      return;
-    }
-    const t = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const r = await searchTitlesFn({ data: { query: q } });
-        setHits(r as Hit[]);
-        setOpen(true);
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoading(false);
-      }
-    }, 250);
+    const t = setTimeout(() => setDebounced(q.trim()), 250);
     return () => clearTimeout(t);
   }, [q]);
+
+  // Results are cached per query, so retyping a search is instant.
+  const search = useQuery({
+    queryKey: ["search", debounced],
+    queryFn: () => searchTitlesFn({ data: { query: debounced } }) as Promise<SearchHit[]>,
+    enabled: debounced.length > 0,
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+  const hits = q.trim() ? (search.data ?? []) : [];
+  // While typing, the previous query's results stay visible (no flicker) but
+  // are dimmed and can't be tapped, so you never add the wrong title by accident.
+  const stale = search.isPlaceholderData || debounced !== q.trim();
+
+  // Which results are already in the library (key -> row id).
+  const inLibrary = useMemo(() => {
+    const m = new Map<string, string>();
+    library.forEach((t) => m.set(hitKey(t), t.id));
+    return m;
+  }, [library]);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -52,24 +56,20 @@ export function TitleSearch({ onAdded }: { onAdded?: () => void }) {
     return () => window.removeEventListener("click", onClick);
   }, []);
 
-  function pick(hit: Hit) {
-    setAddingId(hit.tmdb_id);
-    addMut.mutate(
-      { tmdbId: hit.tmdb_id, mediaType: hit.media_type },
-      {
-        onSuccess: (row: any) => {
-          setQ("");
-          setOpen(false);
-          setAddingId(null);
-          onAdded?.();
-          if (row?.id) navigate({ to: "/title/$id", params: { id: row.id } });
-        },
-        onError: (e) => {
-          console.error(e);
-          setAddingId(null);
-        },
-      },
-    );
+  function pick(hit: SearchHit) {
+    if (stale) return;
+    const existingId = inLibrary.get(hitKey(hit));
+    if (existingId) {
+      if (existingId.startsWith("pending:")) return; // still saving
+      setOpen(false);
+      navigate({ to: "/title/$id", params: { id: existingId } });
+      return;
+    }
+    void quickAdd(hit);
+    // Stay here: clear the box so the next title can be searched right away.
+    setQ("");
+    setOpen(false);
+    inputRef.current?.focus();
   }
 
   return (
@@ -77,51 +77,85 @@ export function TitleSearch({ onAdded }: { onAdded?: () => void }) {
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <input
+          id={SEARCH_INPUT_ID}
+          ref={inputRef}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onFocus={() => hits.length && setOpen(true)}
-          placeholder="Search movies, shows, actors…"
-          className="w-full h-11 pl-10 pr-10 bg-surface border border-border rounded-md text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary/60 focus:ring-1 focus:ring-primary/40"
+          onChange={(e) => {
+            setQ(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+          placeholder="Search movies & shows to add…"
+          type="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          className="w-full h-12 md:h-11 pl-10 pr-10 bg-surface border border-border rounded-md text-base md:text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary/60 focus:ring-1 focus:ring-primary/40 [&::-webkit-search-cancel-button]:hidden"
         />
-        {loading && (
+        {search.isFetching ? (
           <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground animate-spin" />
-        )}
+        ) : q ? (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => {
+              setQ("");
+              inputRef.current?.focus();
+            }}
+            className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 grid place-items-center text-muted-foreground hover:text-foreground"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        ) : null}
       </div>
       {open && hits.length > 0 && (
-        <div className="absolute z-40 mt-2 w-full bg-surface border border-border rounded-md shadow-2xl overflow-hidden max-h-[420px] overflow-y-auto">
-          {hits.map((h) => (
-            <button
-              key={`${h.media_type}-${h.tmdb_id}`}
-              disabled={addingId !== null}
-              onClick={() => pick(h)}
-              className={cn(
-                "w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-surface-hover border-b border-border last:border-0 transition-colors",
-                addingId === h.tmdb_id && "opacity-60",
-              )}
-            >
-              {h.poster_path ? (
-                <img
-                  src={posterUrl(h.poster_path, "w92") || ""}
-                  alt=""
-                  className="w-9 h-[54px] object-cover rounded-sm bg-background"
-                />
-              ) : (
-                <div className="w-9 h-[54px] rounded-sm bg-background" />
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium truncate">{h.title}</div>
-                <div className="text-xs text-muted-foreground mono">
-                  {h.media_type === "tv" ? "Show" : "Movie"}
-                  {h.year ? ` · ${h.year}` : ""}
+        <div
+          aria-busy={stale}
+          className={cn(
+            "absolute z-40 mt-2 w-full bg-surface border border-border rounded-md shadow-2xl overflow-hidden max-h-[60vh] md:max-h-[420px] overflow-y-auto transition-opacity",
+            stale && "opacity-50 pointer-events-none",
+          )}
+        >
+          {hits.map((h) => {
+            const added = inLibrary.has(hitKey(h));
+            return (
+              <button
+                key={hitKey(h)}
+                onClick={() => pick(h)}
+                className="w-full flex items-center gap-3 px-3 py-2 min-h-[64px] text-left hover:bg-surface-hover active:bg-surface-hover border-b border-border last:border-0 transition-colors"
+              >
+                {h.poster_path ? (
+                  <img
+                    src={posterUrl(h.poster_path, "w92") || ""}
+                    alt=""
+                    width={36}
+                    height={54}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-9 h-[54px] object-cover rounded-sm bg-background"
+                  />
+                ) : (
+                  <div className="w-9 h-[54px] rounded-sm bg-background" />
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium truncate">{h.title}</div>
+                  <div className="text-xs text-muted-foreground mono">
+                    {h.media_type === "tv" ? "Show" : "Movie"}
+                    {h.year ? ` · ${h.year}` : ""}
+                  </div>
                 </div>
-              </div>
-              {addingId === h.tmdb_id ? (
-                <Loader2 className="w-4 h-4 text-primary animate-spin" />
-              ) : (
-                <Plus className="w-4 h-4 text-muted-foreground" />
-              )}
-            </button>
-          ))}
+                {added ? (
+                  <span className="inline-flex items-center gap-1 text-xs text-emerald-400/80 shrink-0">
+                    <Check className="w-4 h-4" /> In library
+                  </span>
+                ) : (
+                  <span className="w-9 h-9 grid place-items-center rounded-full bg-primary/15 text-primary shrink-0">
+                    <Plus className="w-4 h-4" />
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
