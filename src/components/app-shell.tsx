@@ -75,7 +75,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       {/* Bottom padding on phones so content isn't hidden behind the bottom nav. */}
-      <main className="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">{children}</main>
+      <main className="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
+        {children}
+        {/* Required by the TMDB and JustWatch terms of use. */}
+        <footer className="px-4 py-6 text-center text-[10px] text-muted-foreground/70">
+          Movie & show data from{" "}
+          <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="underline">
+            TMDB
+          </a>{" "}
+          (not endorsed or certified by TMDB) · Streaming availability from{" "}
+          <a href="https://www.justwatch.com" target="_blank" rel="noreferrer" className="underline">
+            JustWatch
+          </a>
+        </footer>
+      </main>
       <BottomNav />
       <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
     </div>
