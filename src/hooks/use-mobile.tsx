@@ -17,3 +17,20 @@ export function useIsMobile() {
 
   return !!isMobile;
 }
+
+// Like useIsMobile, but returns `undefined` until the screen size is known
+// (server render + first client render). Lets pages show a skeleton instead of
+// briefly rendering the wrong layout.
+export function useIsMobileState(): boolean | undefined {
+  const [isMobile, setIsMobile] = React.useState<boolean | undefined>(undefined);
+
+  React.useEffect(() => {
+    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
+    const onChange = () => setIsMobile(mql.matches);
+    mql.addEventListener("change", onChange);
+    setIsMobile(mql.matches);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
+  return isMobile;
+}
