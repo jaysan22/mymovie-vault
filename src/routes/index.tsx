@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Film, Tv, Star, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { TitleSearch } from "@/components/title-search";
+import { TitleLink } from "@/components/title-link";
 import { posterUrl } from "@/lib/titles";
 import { useTitlesQuery } from "@/hooks/use-titles-store";
 
@@ -67,20 +68,21 @@ function Dashboard() {
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
               {recent.map(t => (
-                <Link
-                  key={t.id}
-                  to="/title/$id"
-                  params={{ id: t.id }}
-                  className="group block"
-                >
+                <TitleLink key={t.id} title={t} className="group block">
                   <div className="aspect-[2/3] bg-surface rounded-md overflow-hidden border border-border group-hover:border-primary/50 transition-colors">
                     {t.poster_path ? (
-                      <img src={posterUrl(t.poster_path, "w342") || ""} alt="" className="w-full h-full object-cover" />
+                      <img
+                        src={posterUrl(t.poster_path, "w342") || ""}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover"
+                      />
                     ) : null}
                   </div>
                   <div className="mt-1.5 text-xs truncate">{t.title}</div>
                   <div className="text-[10px] text-muted-foreground mono">{t.year ?? ""}</div>
-                </Link>
+                </TitleLink>
               ))}
             </div>
           )}

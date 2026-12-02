@@ -3,10 +3,19 @@ import { ArrowLeft, Trash2, Star } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { StarRating } from "@/components/star-rating";
 import { SimilarTitles } from "@/components/similar-titles";
-import { posterUrl, backdropUrl, fmtRuntime, STATUSES, type Title, type Status } from "@/lib/titles";
+import {
+  posterUrl,
+  backdropUrl,
+  fmtRuntime,
+  streamingOf,
+  STATUSES,
+  type Title,
+  type Status,
+} from "@/lib/titles";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
-import { useTitleById, useUpdateTitle, useDeleteTitle } from "@/hooks/use-titles-store";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useTitleDetail, useUpdateTitle, useDeleteTitle } from "@/hooks/use-titles-store";
 
 export const Route = createFileRoute("/title/$id")({
   component: Detail,
@@ -32,7 +41,7 @@ export const Route = createFileRoute("/title/$id")({
 function Detail() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
-  const { title: t, isLoading } = useTitleById(id);
+  const { data: t, isPending } = useTitleDetail(id);
 
   const [recBy, setRecBy] = useState("");
   const [priority, setPriority] = useState(5);
@@ -46,8 +55,16 @@ function Detail() {
     setPriority(t.priority ?? 5);
     setNotes(t.notes ?? "");
     setStatus(t.status as Status);
-    setMyRating((t as any).my_rating ?? null);
+    setMyRating(t.my_rating ?? null);
+    // Only reset the form when a different title is opened, not on every save.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t?.id]);
+
+  // The list row arrives first (no notes); fill notes in once the full row loads,
+  // unless the user has already started typing.
+  useEffect(() => {
+    if (t?.notes != null) setNotes((cur) => cur || t.notes || "");
+  }, [t?.notes]);
 
   const update = useUpdateTitle();
   const del = useDeleteTitle();
@@ -59,12 +76,26 @@ function Detail() {
   if (!t) {
     return (
       <AppShell>
-        <div className="py-20 text-center text-muted-foreground text-sm">
-          {isLoading ? "Loading…" : "Title not found in your library."}
-        </div>
+        {isPending ? (
+          <div className="mx-auto max-w-[1200px] px-4 sm:px-6 py-8 grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6">
+            <Skeleton className="aspect-[2/3] w-40 md:w-full" />
+            <div className="space-y-3">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-8 w-2/3" />
+              <Skeleton className="h-4 w-full max-w-xl" />
+              <Skeleton className="h-4 w-5/6 max-w-xl" />
+            </div>
+          </div>
+        ) : (
+          <div className="py-20 text-center text-muted-foreground text-sm">
+            Title not found in your library.
+          </div>
+        )}
       </AppShell>
     );
   }
+
+  const streaming = streamingOf(t);
 
   const backdrop = backdropUrl(t.backdrop_path);
 
@@ -119,11 +150,11 @@ function Detail() {
               {t.cast?.length > 0 && <Info label="Cast" wide>{t.cast.slice(0, 6).join(", ")}</Info>}
             </div>
 
-            {(t.streaming as any[])?.length > 0 && (
+            {streaming.length > 0 && (
               <div>
                 <div className="text-xs uppercase tracking-wider text-muted-foreground mb-2">Streaming</div>
                 <div className="flex flex-wrap gap-2">
-                  {(t.streaming as any[]).map((p, i) => (
+                  {streaming.map((p, i) => (
                     <div key={i} className="flex items-center gap-2 px-2 py-1 rounded-sm bg-surface border border-border text-xs">
                       <img src={p.logo} alt="" className="w-5 h-5 rounded-sm" />
                       {p.provider}
@@ -185,16 +216,16 @@ function Detail() {
               <Field label={`My rating${myRating ? ` — ${myRating.toFixed(1)}/5` : ""}`}>
                 <StarRating
                   value={myRating}
-                  onChange={(v) => { setMyRating(v); patch({ my_rating: v } as any); }}
+                  onChange={(v) => { setMyRating(v); patch({ my_rating: v }); }}
                   size={24}
                 />
               </Field>
 
-              {(t as any).watched_at && (
+              {t.watched_at && (
                 <div className="text-xs text-muted-foreground mono">
                   Watched on{" "}
                   <span className="text-foreground">
-                    {new Date((t as any).watched_at).toLocaleDateString(undefined, {
+                    {new Date(t.watched_at).toLocaleDateString(undefined, {
                       year: "numeric", month: "short", day: "numeric",
                     })}
                   </span>

@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { TitleCarousel } from "@/components/title-carousel";
 import { useTitlesQuery } from "@/hooks/use-titles-store";
-import type { Title } from "@/lib/titles";
+import type { TitleListItem } from "@/lib/titles";
 
-export function SimilarTitles({ current }: { current: Title }) {
+export function SimilarTitles({ current }: { current: TitleListItem }) {
   const { data: all = [] } = useTitlesQuery();
 
   const similar = useMemo(() => {

@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { TitleLink } from "@/components/title-link";
 import { ArrowUpDown, ArrowUp, ArrowDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { posterUrl, fmtRuntime, STATUSES, type Status, type Title } from "@/lib/titles";
+import { posterUrl, fmtRuntime, STATUSES, type Status, type TitleListItem } from "@/lib/titles";
 import { StarRating } from "@/components/star-rating";
 import { useUpdateTitle } from "@/hooks/use-titles-store";
 
@@ -11,7 +11,7 @@ type SortKey =
   | "imdb_rating" | "rotten_tomatoes" | "metacritic" | "my_rating"
   | "recommended_by" | "priority" | "status" | "created_at";
 
-export function LibraryTable({ titles }: { titles: Title[] }) {
+export function LibraryTable({ titles }: { titles: TitleListItem[] }) {
   const [sortKey, setSortKey] = useState<SortKey>("created_at");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [type, setType] = useState<"all" | "movie" | "tv">("all");
@@ -150,13 +150,9 @@ export function LibraryTable({ titles }: { titles: Title[] }) {
                     </div>
                   </Td>
                   <Td>
-                    <Link
-                      to="/title/$id"
-                      params={{ id: t.id }}
-                      className="font-medium hover:text-primary"
-                    >
+                    <TitleLink title={t} className="font-medium hover:text-primary">
                       {t.title}
-                    </Link>
+                    </TitleLink>
                   </Td>
                   <Td className="text-muted-foreground">{t.media_type === "tv" ? "Show" : "Movie"}</Td>
                   <Td className="text-muted-foreground text-xs">

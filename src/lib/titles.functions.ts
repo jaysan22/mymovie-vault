@@ -23,28 +23,26 @@ export const fetchTitleMetadataFn = createServerFn({ method: "POST" })
     return fetchTitleDetails(data.tmdbId, data.mediaType);
   });
 
-// Auth-required: insert a single enriched row for the signed-in user.
-export const insertTitleFn = createServerFn({ method: "POST" })
+// Auth-required: fetch TMDB/OMDb metadata AND save it for the signed-in user in
+// one call (one round trip from the phone instead of two).
+// If the title is already in the library, only the metadata columns are
+// refreshed; the user's own fields (priority, status, notes…) are left alone.
+export const addTitleFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { meta: any; recommendedBy?: string; priority?: number; notes?: string }) =>
-    z.object({
-      meta: z.any(),
-      recommendedBy: z.string().optional(),
-      priority: z.number().min(1).max(10).optional(),
-      notes: z.string().optional(),
-    }).parse(d),
+  .validator((d: { tmdbId: number; mediaType: "movie" | "tv" }) =>
+    z
+      .object({
+        tmdbId: z.number(),
+        mediaType: z.enum(["movie", "tv"]),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const row = {
-      ...data.meta,
-      user_id: context.userId,
-      recommended_by: data.recommendedBy ?? null,
-      priority: data.priority ?? 5,
-      notes: data.notes ?? null,
-    };
+    const { fetchTitleDetails } = await import("./tmdb.server");
+    const meta = await fetchTitleDetails(data.tmdbId, data.mediaType);
     const { data: inserted, error } = await context.supabase
       .from("titles")
-      .upsert(row, { onConflict: "user_id,tmdb_id,media_type" })
+      .upsert({ ...meta, user_id: context.userId }, { onConflict: "user_id,tmdb_id,media_type" })
       .select()
       .single();
     if (error) throw new Error(error.message);

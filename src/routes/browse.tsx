@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { AppShell } from "@/components/app-shell";
 import { TitleCarousel } from "@/components/title-carousel";
 import { useTitlesQuery } from "@/hooks/use-titles-store";
-import type { Title } from "@/lib/titles";
+import type { TitleListItem } from "@/lib/titles";
 
 export const Route = createFileRoute("/browse")({
   head: () => ({
@@ -25,7 +25,7 @@ function Browse() {
 
     const watching = titles.filter((t) => t.status === "Watching");
 
-    const byGenre = new Map<string, Title[]>();
+    const byGenre = new Map<string, TitleListItem[]>();
     titles.forEach((t) => {
       t.genres?.forEach((g) => {
         if (!byGenre.has(g)) byGenre.set(g, []);
