@@ -4,6 +4,7 @@ import { LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { AuthDialog } from "@/components/auth-dialog";
+import { BottomNav } from "@/components/bottom-nav";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -18,7 +19,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur pt-[env(safe-area-inset-top)]">
         <div className="mx-auto max-w-[1400px] px-4 sm:px-6 h-14 flex items-center gap-6">
           <Link to="/" className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-sm bg-primary grid place-items-center">
@@ -26,7 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <span className="font-semibold tracking-tight">MovieVault</span>
           </Link>
-          <nav className="flex items-center gap-1 text-sm">
+          <nav className="hidden md:flex items-center gap-1 text-sm">
             {nav.map((n) => {
               const active = n.to === "/" ? pathname === "/" : pathname.startsWith(n.to);
               return (
@@ -55,7 +56,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   onClick={() => signOut()}
                   title="Sign out"
-                  className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-sm text-muted-foreground hover:text-foreground hover:bg-surface transition-colors"
+                  aria-label="Sign out"
+                  className="inline-flex items-center justify-center gap-1.5 text-xs min-w-10 h-10 md:h-auto md:min-w-0 px-2.5 py-1.5 rounded-sm text-muted-foreground hover:text-foreground hover:bg-surface transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Sign out</span>
@@ -64,7 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ) : (
               <button
                 onClick={() => setAuthOpen(true)}
-                className="text-xs px-3 py-1.5 rounded-sm bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                className="text-xs h-9 md:h-auto px-3 py-1.5 rounded-sm bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
               >
                 Sign in
               </button>
@@ -72,7 +74,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="flex-1">{children}</main>
+      {/* Bottom padding on phones so content isn't hidden behind the bottom nav. */}
+      <main className="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">{children}</main>
+      <BottomNav />
       <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
     </div>
   );
