@@ -15,7 +15,7 @@ export function TitleLink({
 }) {
   if (title._pending) {
     return (
-      <div className={cn(className, "opacity-60 animate-pulse")} aria-busy="true">
+      <div className={cn(className, "opacity-60 animate-pulse")} aria-busy="true" data-pending>
         {children}
       </div>
     );

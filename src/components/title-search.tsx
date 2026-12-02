@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search, Plus, Loader2, Check, X } from "lucide-react";
 import { searchTitlesFn } from "@/lib/titles.functions";
 import { posterUrl, type SearchHit } from "@/lib/titles";
+import { cn } from "@/lib/utils";
 import { useQuickAdd, useTitlesQuery } from "@/hooks/use-titles-store";
 
 // Used by the bottom nav to focus the search box.
@@ -36,6 +37,9 @@ export function TitleSearch() {
     placeholderData: keepPreviousData,
   });
   const hits = q.trim() ? (search.data ?? []) : [];
+  // While typing, the previous query's results stay visible (no flicker) but
+  // are dimmed and can't be tapped, so you never add the wrong title by accident.
+  const stale = search.isPlaceholderData || debounced !== q.trim();
 
   // Which results are already in the library (key -> row id).
   const inLibrary = useMemo(() => {
@@ -53,6 +57,7 @@ export function TitleSearch() {
   }, []);
 
   function pick(hit: SearchHit) {
+    if (stale) return;
     const existingId = inLibrary.get(hitKey(hit));
     if (existingId) {
       if (existingId.startsWith("pending:")) return; // still saving
@@ -104,7 +109,13 @@ export function TitleSearch() {
         ) : null}
       </div>
       {open && hits.length > 0 && (
-        <div className="absolute z-40 mt-2 w-full bg-surface border border-border rounded-md shadow-2xl overflow-hidden max-h-[60vh] md:max-h-[420px] overflow-y-auto">
+        <div
+          aria-busy={stale}
+          className={cn(
+            "absolute z-40 mt-2 w-full bg-surface border border-border rounded-md shadow-2xl overflow-hidden max-h-[60vh] md:max-h-[420px] overflow-y-auto transition-opacity",
+            stale && "opacity-50 pointer-events-none",
+          )}
+        >
           {hits.map((h) => {
             const added = inLibrary.has(hitKey(h));
             return (
