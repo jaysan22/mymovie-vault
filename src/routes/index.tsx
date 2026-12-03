@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { TitleSearch } from "@/components/title-search";
 import { TitleLink } from "@/components/title-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SuggestedRow } from "@/components/suggested-row";
 import { posterUrl } from "@/lib/titles";
 import { useTitlesQuery } from "@/hooks/use-titles-store";
 
@@ -48,6 +49,28 @@ function Dashboard() {
             <p className="text-sm text-muted-foreground mt-1">Search any movie or show. We pull posters, ratings and where to stream.</p>
           </div>
           <TitleSearch />
+        </section>
+
+        {/* Quick ways to decide what to watch. */}
+        <section className="grid grid-cols-2 gap-3">
+          <Link
+            to="/tonight"
+            className="group relative overflow-hidden rounded-2xl border border-white/10 bg-surface p-4 transition active:scale-[0.98] hover:border-primary/40"
+          >
+            <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-primary/25 blur-2xl transition-opacity group-hover:opacity-80" />
+            <div className="relative text-2xl">🍿</div>
+            <div className="relative mt-2 font-semibold">Tonight</div>
+            <div className="relative text-xs text-muted-foreground">Pick a mood, get one title</div>
+          </Link>
+          <Link
+            to="/party"
+            className="group relative overflow-hidden rounded-2xl border border-white/10 p-4 transition active:scale-[0.98] bg-[linear-gradient(135deg,rgba(228,176,98,0.16),rgba(244,114,182,0.16)_55%,rgba(192,132,252,0.18))]"
+          >
+            <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-fuchsia-400/25 blur-2xl" />
+            <div className="relative text-2xl">🎉</div>
+            <div className="relative mt-2 font-semibold">Party Swipe</div>
+            <div className="relative text-xs text-muted-foreground">Swipe with friends, find the match</div>
+          </Link>
         </section>
 
         <section className="order-3 md:order-none -mx-4 px-4 md:mx-0 md:px-0 flex md:grid md:grid-cols-5 gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -95,6 +118,10 @@ function Dashboard() {
             </div>
           )}
         </section>
+
+        <div className="order-2 md:order-none">
+          <SuggestedRow />
+        </div>
       </div>
     </AppShell>
   );
