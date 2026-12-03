@@ -1,14 +1,40 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Info, Play, Shuffle, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Play,
+  Plus,
+  RotateCcw,
+  Tv,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
-import { Confetti } from "@/components/confetti";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
+import { CardFace } from "@/components/party/swipe-deck";
+import { usePreview, usePreviewQuery, WatchOptions } from "@/components/title-preview";
 import { cn } from "@/lib/utils";
-import { fmtRuntime, posterUrl, streamingOf, type TitleListItem } from "@/lib/titles";
-import { MOODS, TIMES, pickOne, tonightPool, type TonightFilters } from "@/lib/tonight";
-import { useTitlesQuery, useUpdateTitle } from "@/hooks/use-titles-store";
+import { posterUrl, titleKey } from "@/lib/titles";
+import { cardFromDiscover, cardFromTitle, type PartyCard } from "@/lib/party";
+import { servicesFor, watchUrl } from "@/lib/services";
+import { useSettings } from "@/hooks/use-settings";
+import {
+  MOODS,
+  TIMES,
+  fitsMood,
+  tonightPool,
+  weightedOrder,
+  type MoodId,
+  type TimeId,
+  type TonightFilters,
+} from "@/lib/tonight";
+import { useQuickAdd, useTitlesQuery, useUpdateTitle } from "@/hooks/use-titles-store";
+import { useSuggestions } from "@/hooks/use-discover";
 
 export const Route = createFileRoute("/tonight")({
   head: () => ({
@@ -16,32 +42,43 @@ export const Route = createFileRoute("/tonight")({
       { title: "Tonight — MovieVault" },
       {
         name: "description",
-        content: "Pick a mood and a time. Get one thing to watch from your own watchlist.",
+        content: "Pick a mood and a time, then swipe through what fits from your own watchlist.",
       },
     ],
   }),
   component: Tonight,
 });
 
-const STORAGE_KEY = "mv:tonight:v1";
-const DEFAULT_FILTERS: TonightFilters = { mood: "any", time: "any", services: [] };
+const STORAGE_KEY = "mv:tonight:v2";
+// Mood + time, and whether to only show titles on your own services
+// (which services those are is set once, in Settings).
+type Filters = { mood: MoodId; time: TimeId; onlyMine: boolean };
+const DEFAULT_FILTERS: Filters = { mood: "any", time: "any", onlyMine: false };
 
-function loadFilters(): TonightFilters {
+function loadFilters(): Filters {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...DEFAULT_FILTERS, ...JSON.parse(raw) } : DEFAULT_FILTERS;
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    return raw ? { ...DEFAULT_FILTERS, ...raw } : DEFAULT_FILTERS;
   } catch {
     return DEFAULT_FILTERS;
   }
 }
 
+// A card in the deck: either from your watchlist, or a suggestion you could add.
+type DeckItem = { card: PartyCard; titleId?: string };
+
 function Tonight() {
   const { data: titles = [], isPending } = useTitlesQuery();
+  const suggestions = useSuggestions();
   const update = useUpdateTitle();
-  const [filters, setFilters] = useState<TonightFilters>(DEFAULT_FILTERS);
-  const [pick, setPick] = useState<TitleListItem | null>(null);
-  const [seen, setSeen] = useState<Set<string>>(new Set());
-  const [burst, setBurst] = useState(0);
+  const quickAdd = useQuickAdd();
+  const preview = usePreview();
+  const { services: myServices } = useSettings();
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [vaultItems, setVaultItems] = useState<DeckItem[]>([]);
+  const [suggestedItems, setSuggestedItems] = useState<DeckItem[]>([]);
+  const [index, setIndex] = useState(0);
+  const [watchFor, setWatchFor] = useState<PartyCard | null>(null);
 
   // Remember filters between visits (after mount, to avoid SSR mismatch).
   useEffect(() => setFilters(loadFilters()), []);
@@ -53,204 +90,191 @@ function Tonight() {
     }
   }, [filters]);
 
-  const watchlist = useMemo(
-    () => titles.filter((t) => t.status === "Watchlist" && !t._pending),
+  const watchlistCount = useMemo(
+    () => titles.filter((t) => t.status === "Watchlist" && !t._pending).length,
     [titles],
   );
-  const pool = useMemo(() => tonightPool(titles, filters), [titles, filters]);
+  const inVault = useMemo(() => new Set(titles.map(titleKey)), [titles]);
 
-  // Services you actually have titles on, most common first.
-  const services = useMemo(() => {
-    const counts = new Map<string, { logo: string; n: number }>();
-    watchlist.forEach((t) =>
-      streamingOf(t).forEach((p) => {
-        const c = counts.get(p.provider);
-        counts.set(p.provider, { logo: p.logo, n: (c?.n ?? 0) + 1 });
-      }),
-    );
-    return [...counts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 10);
-  }, [watchlist]);
+  const mine = (card: PartyCard) => servicesFor(card.streaming).some((s) => myServices.includes(s));
 
-  // New pick when the filters change or the library first loads. Not on every
-  // library change: "Let's watch" moves the pick out of the watchlist, and the
-  // card should stay put while we celebrate.
+  // Build the deck when the filters change (not on every library change, so
+  // "Let's watch" or adding a suggestion doesn't reshuffle what you're looking at).
   useEffect(() => {
     if (isPending) return;
-    const next = pickOne(pool, new Set());
-    setPick(next);
-    setSeen(new Set(next ? [next.id] : []));
+    const f: TonightFilters = {
+      mood: filters.mood,
+      time: filters.time,
+      services: filters.onlyMine ? myServices : [],
+    };
+    const items = weightedOrder(tonightPool(titles, f)).map((t) => ({
+      card: cardFromTitle(t),
+      titleId: t.id,
+    }));
+    // Titles you can watch on your own services come first (nothing is hidden).
+    setVaultItems([...items.filter((i) => mine(i.card)), ...items.filter((i) => !mine(i.card))]);
+    setIndex(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, isPending]);
+  }, [filters, isPending, myServices.join()]);
 
-  function another() {
-    const next = pickOne(pool, seen);
-    setPick(next);
-    if (next) setSeen((s) => new Set(s).add(next.id));
+  // Suggestions arrive a moment later; they go after your own titles.
+  useEffect(() => {
+    if (suggestions.isPending) return;
+    setSuggestedItems(
+      suggestions.items
+        .filter((d) => fitsMood(filters.mood, d.genres))
+        .slice(0, 20)
+        .map((d) => ({ card: cardFromDiscover(d) })),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters.mood, suggestions.isPending]);
+
+  const deck = useMemo(() => [...vaultItems, ...suggestedItems], [vaultItems, suggestedItems]);
+  const current = deck[index];
+
+  const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
+
+  function letsWatch(item: DeckItem) {
+    const { card } = item;
+    if (item.titleId) {
+      update.mutate({ id: item.titleId, patch: { status: "Watching" } });
+      toast.success(`Enjoy “${card.title}”`, { description: "Moved to Watching." });
+    }
+    // One obvious place to watch it: go straight there. Otherwise, show the options.
+    const where = servicesFor(card.streaming);
+    const yours = where.filter((s) => myServices.includes(s));
+    const pick = yours.length ? yours : where;
+    if (pick.length === 1) {
+      window.open(watchUrl(pick[0], card.title, card.year), "_blank", "noopener");
+    } else {
+      setWatchFor(card);
+    }
   }
-
-  function letsWatch() {
-    if (!pick) return;
-    update.mutate({ id: pick.id, patch: { status: "Watching" } });
-    setBurst((b) => b + 1);
-    toast.success(`Enjoy “${pick.title}” 🍿`, { description: "Moved to Watching." });
-  }
-
-  const set = (patch: Partial<TonightFilters>) => setFilters((f) => ({ ...f, ...patch }));
-  const toggleService = (name: string) =>
-    set({
-      services: filters.services.includes(name)
-        ? filters.services.filter((s) => s !== name)
-        : [...filters.services, name],
-    });
 
   return (
     <AppShell>
-      {burst > 0 && <Confetti burst={burst} />}
-      <div className="relative overflow-hidden min-h-[calc(100vh-3.5rem)]">
-        <AmbientGlow posterPath={pick?.poster_path ?? null} />
+      <div className="relative overflow-hidden min-h-[calc(100svh-3.5rem)]">
+        <AmbientGlow posterPath={current?.card.poster_path ?? null} />
 
-        <div className="relative mx-auto max-w-[1100px] px-4 sm:px-6 py-6 md:py-10 grid gap-8 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_400px] md:items-start">
+        <div className="relative mx-auto max-w-[1100px] px-4 sm:px-6 py-5 md:py-10 grid gap-6 md:gap-10 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_400px] md:items-start">
           {/* ---- Filters ---- */}
-          <section className="min-w-0 space-y-6 animate-rise">
+          <section className="min-w-0 space-y-3 md:space-y-5 animate-rise">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.2em] text-primary">
-                <Sparkles className="w-3.5 h-3.5" /> Tonight
+              <div className="hidden md:block text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+                Tonight
               </div>
-              <h1 className="mt-2 text-3xl md:text-4xl font-semibold tracking-tight">
+              <h1 className="md:mt-1 text-xl md:text-4xl font-semibold tracking-tight">
                 What are we watching?
               </h1>
-              <p className="mt-1.5 text-sm text-muted-foreground">
-                One pick from your own watchlist. Tap a mood, set your time.
-              </p>
             </div>
 
-            <div className="space-y-2">
-              <Label>Mood</Label>
-              <div className="-mx-4 px-4 md:mx-0 md:px-0 flex md:grid md:grid-cols-4 gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {MOODS.map((m) => {
-                  const active = filters.mood === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      onClick={() => set({ mood: m.id })}
-                      aria-pressed={active}
-                      className={cn(
-                        "shrink-0 min-w-[108px] md:min-w-0 rounded-xl border px-3 py-3 text-left transition-all active:scale-[0.97]",
-                        active
-                          ? "border-primary/60 bg-primary/15 shadow-[0_0_0_1px_var(--color-primary)_inset]"
-                          : "border-border bg-surface/70 hover:bg-surface-hover backdrop-blur",
-                      )}
-                    >
-                      <div className="text-2xl leading-none">{m.emoji}</div>
-                      <div
-                        className={cn(
-                          "mt-2 text-xs font-medium",
-                          active ? "text-primary" : "text-foreground/85",
-                        )}
-                      >
-                        {m.label}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <ChipRow label="Mood">
+              {MOODS.map((m) => (
+                <Chip key={m.id} active={filters.mood === m.id} onClick={() => set({ mood: m.id })}>
+                  {m.label}
+                </Chip>
+              ))}
+            </ChipRow>
 
-            <div className="space-y-2">
-              <Label>Time</Label>
-              <div className="grid grid-cols-3 rounded-xl border border-border bg-surface/70 p-1 backdrop-blur">
-                {TIMES.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => set({ time: t.id })}
-                    aria-pressed={filters.time === t.id}
-                    className={cn(
-                      "h-10 rounded-lg text-xs font-medium transition-colors",
-                      filters.time === t.id
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <ChipRow label="Time">
+              {TIMES.map((t) => (
+                <Chip key={t.id} active={filters.time === t.id} onClick={() => set({ time: t.id })}>
+                  {t.label}
+                </Chip>
+              ))}
+              <span className="mx-1 w-px shrink-0 self-stretch bg-border" />
+              {myServices.length ? (
+                <Chip
+                  active={filters.onlyMine}
+                  onClick={() => set({ onlyMine: !filters.onlyMine })}
+                >
+                  On my services
+                </Chip>
+              ) : (
+                <Link
+                  to="/settings"
+                  className="inline-flex h-9 shrink-0 items-center rounded-full border border-dashed border-border px-3.5 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Set my services
+                </Link>
+              )}
+            </ChipRow>
 
-            {services.length > 0 && (
-              <div className="space-y-2">
-                <Label>
-                  Your services{" "}
-                  <span className="normal-case tracking-normal text-muted-foreground/70">
-                    (optional)
-                  </span>
-                </Label>
-                <div className="flex flex-wrap gap-2">
-                  {services.map(([name, { logo }]) => {
-                    const active = filters.services.includes(name);
-                    return (
-                      <button
-                        key={name}
-                        onClick={() => toggleService(name)}
-                        aria-pressed={active}
-                        className={cn(
-                          "h-10 pl-1.5 pr-3 rounded-full border inline-flex items-center gap-2 text-xs transition-colors",
-                          active
-                            ? "border-primary/60 bg-primary/15 text-primary"
-                            : "border-border bg-surface/70 text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        <img
-                          src={logo}
-                          alt=""
-                          width={28}
-                          height={28}
-                          loading="lazy"
-                          className="w-7 h-7 rounded-full"
-                        />
-                        <span className="max-w-[160px] truncate">{name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="text-xs text-muted-foreground mono">
-              {pool.length} of {watchlist.length} on your watchlist fit
+            <div className="hidden md:block text-xs text-muted-foreground mono">
+              {vaultItems.length} of {watchlistCount} on your watchlist fit
+              {suggestedItems.length ? ` · then ${suggestedItems.length} suggestions` : ""}
             </div>
 
             <PartyCta className="hidden md:flex" />
           </section>
 
-          {/* ---- The pick ---- */}
+          {/* ---- The deck ---- */}
           <section className="md:sticky md:top-20">
             {isPending ? (
-              <Skeleton className="aspect-[2/3] w-full rounded-2xl" />
-            ) : !watchlist.length ? (
+              <Skeleton className="mx-auto h-[min(54svh,520px)] aspect-[2/3] rounded-3xl" />
+            ) : !deck.length ? (
               <EmptyCard
-                title="Your watchlist is empty"
-                body="Add a few titles with the search, or start a Party Swipe with what's trending."
-              />
-            ) : !pick ? (
-              <EmptyCard
-                title="Nothing fits those filters"
-                body="Try another mood or a longer time."
+                title={watchlistCount ? "Nothing fits those filters" : "Your watchlist is empty"}
+                body={
+                  watchlistCount
+                    ? "Try another mood or a longer time."
+                    : "Add a few titles with the search to get started."
+                }
                 action={
-                  <button
-                    onClick={() => setFilters(DEFAULT_FILTERS)}
-                    className="h-10 px-4 rounded-lg border border-border text-sm hover:bg-surface-hover"
-                  >
-                    Reset filters
-                  </button>
+                  watchlistCount ? (
+                    <button
+                      onClick={() => setFilters(DEFAULT_FILTERS)}
+                      className="h-10 px-4 rounded-lg border border-border text-sm hover:bg-surface-hover"
+                    >
+                      Reset filters
+                    </button>
+                  ) : null
                 }
               />
             ) : (
-              <PickCard
-                t={pick}
-                onAnother={another}
-                onWatch={letsWatch}
-                canShuffle={pool.length > 1}
+              <SoloDeck
+                items={deck}
+                index={index}
+                onIndex={setIndex}
+                onTap={(card) => preview(card)}
+                renderActions={(item) => {
+                  const saved = inVault.has(item.card.key);
+                  return item.titleId ? (
+                    <button
+                      onClick={() => letsWatch(item)}
+                      className="h-12 flex-1 rounded-xl bg-primary text-primary-foreground font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition"
+                    >
+                      <Play className="w-4 h-4 fill-current" /> Let&apos;s watch
+                    </button>
+                  ) : saved ? (
+                    <span className="h-12 flex-1 rounded-xl border border-emerald-400/30 text-emerald-300 inline-flex items-center justify-center gap-2 text-sm">
+                      <Check className="w-4 h-4" /> In your vault
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => void quickAdd(item.card)}
+                      className="h-12 flex-1 rounded-xl bg-primary text-primary-foreground font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition"
+                    >
+                      <Plus className="w-4 h-4" /> Add to vault
+                    </button>
+                  );
+                }}
+                renderLinks={(item) => (
+                  <>
+                    <button
+                      onClick={() => preview(item.card)}
+                      className="inline-flex items-center gap-1.5 hover:text-foreground"
+                    >
+                      <Info className="w-3.5 h-3.5" /> Details
+                    </button>
+                    <button
+                      onClick={() => setWatchFor(item.card)}
+                      className="inline-flex items-center gap-1.5 hover:text-foreground"
+                    >
+                      <Tv className="w-3.5 h-3.5" /> Where to watch
+                    </button>
+                  </>
+                )}
               />
             )}
           </section>
@@ -258,136 +282,225 @@ function Tonight() {
           <PartyCta className="md:hidden" />
         </div>
       </div>
+
+      <Drawer open={!!watchFor} onOpenChange={(o) => !o && setWatchFor(null)}>
+        <DrawerContent className="mx-auto max-w-lg border-white/10 bg-surface">
+          {watchFor && <WatchSheet card={watchFor} />}
+        </DrawerContent>
+      </Drawer>
     </AppShell>
   );
 }
 
-function PickCard({
-  t,
-  onAnother,
-  onWatch,
-  canShuffle,
+// ---------- The swipeable deck ----------
+
+const SWIPE_X = 90;
+const FLY_MS = 240;
+
+// A carousel you swipe through: left or right both just move on.
+function SoloDeck({
+  items,
+  index,
+  onIndex,
+  onTap,
+  renderActions,
+  renderLinks,
 }: {
-  t: TitleListItem;
-  onAnother: () => void;
-  onWatch: () => void;
-  canShuffle: boolean;
+  items: DeckItem[];
+  index: number;
+  onIndex: (i: number) => void;
+  onTap: (card: PartyCard) => void;
+  renderActions: (item: DeckItem) => React.ReactNode;
+  renderLinks: (item: DeckItem) => React.ReactNode;
 }) {
-  const streaming = streamingOf(t);
-  const meta = [
-    t.year,
-    t.runtime_minutes ? fmtRuntime(t.runtime_minutes) : null,
-    t.media_type === "tv" ? "Series" : "Film",
-  ]
-    .filter(Boolean)
-    .join("  ·  ");
+  const [dx, setDx] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [flying, setFlying] = useState(false);
+  const start = useRef<number | null>(null);
+  const moved = useRef(0);
+  const item = items[index];
+  const done = index >= items.length;
+
+  const go = useCallback(
+    (dir: 1 | -1, fromX = 0) => {
+      if (flying) return;
+      if (dir === -1) {
+        if (index > 0) onIndex(index - 1);
+        setDx(0);
+        return;
+      }
+      if (done) return;
+      navigator.vibrate?.(8);
+      setFlying(true);
+      setDx(fromX >= 0 ? 600 : -600);
+      setTimeout(() => {
+        onIndex(index + 1);
+        setFlying(false);
+        setDx(0);
+      }, FLY_MS);
+    },
+    [flying, index, done, onIndex],
+  );
+
+  // Arrow keys on desktop.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === "ArrowRight") go(1, -1);
+      else if (e.key === "ArrowLeft") go(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go]);
+
+  function onPointerDown(e: React.PointerEvent) {
+    if (flying) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    start.current = e.clientX;
+    moved.current = 0;
+    setDragging(true);
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    if (start.current == null) return;
+    const x = e.clientX - start.current;
+    moved.current = Math.max(moved.current, Math.abs(x));
+    setDx(x);
+  }
+  function onPointerUp() {
+    if (start.current == null) return;
+    start.current = null;
+    setDragging(false);
+    if (moved.current < 6 && item) {
+      setDx(0);
+      onTap(item.card);
+    } else if (Math.abs(dx) > SWIPE_X) go(1, dx);
+    else setDx(0); // snap back
+  }
+
+  if (done) {
+    return (
+      <div className="mx-auto flex h-[min(54svh,520px)] aspect-[2/3] max-w-full flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-white/10 bg-surface/50 p-6 text-center backdrop-blur animate-rise">
+        <div className="font-semibold">That&apos;s everything</div>
+        <p className="text-sm text-muted-foreground">
+          You&apos;ve seen every title that fits. Try another mood, or go round again.
+        </p>
+        <button
+          onClick={() => onIndex(0)}
+          className="mt-2 inline-flex h-10 items-center gap-2 rounded-lg border border-border px-4 text-sm hover:bg-surface-hover"
+        >
+          <RotateCcw className="h-4 w-4" /> Start over
+        </button>
+      </div>
+    );
+  }
+
+  const next = items[index + 1];
+  const fromVault = !!item.titleId;
 
   return (
-    <article
-      key={t.id}
-      className="animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-surface/80 backdrop-blur-xl shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)]"
-    >
-      <div className="relative aspect-[2/3] max-h-[62vh] w-full overflow-hidden bg-background">
-        {t.poster_path && (
-          <img
-            src={posterUrl(t.poster_path, "w500") || ""}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 p-5">
-          <div className="text-[11px] mono text-white/70">{meta}</div>
-          <h2 className="mt-1 text-3xl font-semibold leading-tight tracking-tight text-white text-balance">
-            {t.title}
-          </h2>
-          {t.genres?.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {t.genres.slice(0, 3).map((g) => (
-                <span
-                  key={g}
-                  className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/85 backdrop-blur"
-                >
-                  {g}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-4 p-5">
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <div className="flex items-center gap-4 mono">
-            {t.imdb_rating != null && (
-              <span>
-                <span className="text-muted-foreground text-xs">IMDb </span>
-                {t.imdb_rating}
-              </span>
-            )}
-            {t.rotten_tomatoes != null && (
-              <span>
-                <span className="text-muted-foreground text-xs">RT </span>
-                {t.rotten_tomatoes}%
-              </span>
-            )}
-            <span>
-              <span className="text-muted-foreground text-xs">Priority </span>
-              <span className="text-primary">{t.priority ?? 5}</span>
-            </span>
-          </div>
-          {streaming.length > 0 && (
-            <div className="flex -space-x-1.5">
-              {streaming.slice(0, 4).map((p) => (
-                <img
-                  key={p.provider}
-                  src={p.logo}
-                  alt={p.provider}
-                  title={p.provider}
-                  width={24}
-                  height={24}
-                  className="w-6 h-6 rounded-md ring-2 ring-surface"
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {t.recommended_by && (
-          <div className="text-sm text-foreground/80">
-            <span className="text-muted-foreground">Recommended by </span>
-            {t.recommended_by}
+    <div className="flex flex-col items-center gap-4 select-none">
+      <div className="relative h-[min(54svh,520px)] aspect-[2/3] max-w-full">
+        {next && (
+          <div
+            className="absolute inset-0 transition-transform duration-300"
+            style={{
+              transform: `scale(${0.94 + Math.min(Math.abs(dx) / SWIPE_X, 1) * 0.06})`,
+              opacity: 0.6 + Math.min(Math.abs(dx) / SWIPE_X, 1) * 0.4,
+            }}
+          >
+            <CardFace card={next.card} />
           </div>
         )}
-
-        <div className="grid grid-cols-[auto_1fr] gap-2">
-          <button
-            onClick={onAnother}
-            disabled={!canShuffle}
-            className="h-12 px-4 rounded-xl border border-border bg-background/60 inline-flex items-center gap-2 text-sm hover:bg-surface-hover active:scale-[0.97] transition disabled:opacity-40"
-          >
-            <Shuffle className="w-4 h-4" /> Another
-          </button>
-          <button
-            onClick={onWatch}
-            className="h-12 rounded-xl bg-primary text-primary-foreground font-semibold inline-flex items-center justify-center gap-2 hover:bg-primary/90 active:scale-[0.98] transition shadow-[0_10px_30px_-10px_var(--color-primary)]"
-          >
-            <Play className="w-4 h-4 fill-current" /> Let&apos;s watch
-          </button>
-        </div>
-        <Link
-          to="/title/$id"
-          params={{ id: t.id }}
-          className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+        <div
+          key={item.card.key}
+          role="group"
+          aria-label={`${item.card.title}. Swipe for the next one, tap for details.`}
+          className="absolute inset-0 z-10 cursor-grab active:cursor-grabbing touch-pan-y animate-pop-in"
+          style={{
+            transform: `translateX(${dx}px) rotate(${dx / 22}deg)`,
+            transition: dragging ? "none" : `transform ${FLY_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)`,
+          }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
         >
-          <Info className="w-3.5 h-3.5" /> Details
-        </Link>
+          <CardFace card={item.card} />
+          <span
+            className={cn(
+              "pointer-events-none absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] backdrop-blur",
+              fromVault ? "bg-black/55 text-white/80" : "bg-primary/85 text-primary-foreground",
+            )}
+          >
+            {fromVault ? "Your vault" : "Suggested"}
+          </span>
+        </div>
       </div>
-    </article>
+
+      <div className="flex w-full max-w-[360px] items-center gap-2">
+        <IconButton label="Previous" onClick={() => go(-1)} disabled={index === 0}>
+          <ChevronLeft className="h-5 w-5" />
+        </IconButton>
+        {renderActions(item)}
+        <IconButton label="Next" onClick={() => go(1, -1)}>
+          <ChevronRight className="h-5 w-5" />
+        </IconButton>
+      </div>
+      <div className="flex items-center gap-5 text-xs text-muted-foreground">
+        {renderLinks(item)}
+      </div>
+      <div className="text-[11px] mono text-muted-foreground/70">
+        {index + 1} / {items.length}
+      </div>
+    </div>
   );
 }
 
-// Big blurred copy of the poster behind everything: each pick tints the page.
+function IconButton({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      aria-label={label}
+      onClick={onClick}
+      disabled={disabled}
+      className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-white/10 bg-surface/80 text-muted-foreground backdrop-blur transition hover:text-foreground active:scale-95 disabled:opacity-30"
+    >
+      {children}
+    </button>
+  );
+}
+
+// Where-to-watch sheet. Vault titles already know their services; for
+// suggestions we look them up.
+function WatchSheet({ card }: { card: PartyCard }) {
+  const needsLookup = !card.streaming.length;
+  const { data, isPending } = usePreviewQuery(needsLookup ? card : null);
+  return (
+    <div className="space-y-4 px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-3">
+      <DrawerTitle className="text-lg font-semibold tracking-tight">{card.title}</DrawerTitle>
+      <WatchOptions
+        title={card.title}
+        year={card.year}
+        streaming={needsLookup ? data?.streaming : card.streaming}
+        loading={needsLookup && isPending}
+        trailerKey={data?.trailer_key}
+      />
+    </div>
+  );
+}
+
+// ---------- Small pieces ----------
+
+// Big blurred copy of the current poster behind everything, very faint.
 function AmbientGlow({ posterPath }: { posterPath: string | null }) {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -396,11 +509,49 @@ function AmbientGlow({ posterPath }: { posterPath: string | null }) {
           key={posterPath}
           src={posterUrl(posterPath, "w92") || ""}
           alt=""
-          className="absolute left-1/2 top-0 h-[120%] w-[140%] -translate-x-1/2 object-cover blur-[90px] saturate-150 opacity-40 animate-glow transition-opacity duration-700"
+          className="absolute left-1/2 top-0 h-[120%] w-[140%] -translate-x-1/2 object-cover blur-[100px] saturate-125 opacity-25 transition-opacity duration-700"
         />
       )}
-      <div className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/70 to-background" />
+      <div className="absolute inset-0 bg-gradient-to-b from-background/40 via-background/75 to-background" />
     </div>
+  );
+}
+
+function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="md:space-y-2">
+      <div className="hidden md:block">
+        <Label>{label}</Label>
+      </div>
+      <div className="-mx-4 px-4 md:mx-0 md:px-0 flex md:flex-wrap gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Chip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "h-9 shrink-0 rounded-full border px-3.5 text-xs transition-colors",
+        active
+          ? "border-primary/50 bg-primary/12 text-primary"
+          : "border-border bg-surface/60 text-muted-foreground hover:text-foreground backdrop-blur",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -409,19 +560,18 @@ function PartyCta({ className }: { className?: string }) {
     <Link
       to="/party"
       className={cn(
-        "group relative flex items-center gap-4 overflow-hidden rounded-2xl border border-white/10 p-4",
-        "bg-[linear-gradient(120deg,rgba(228,176,98,0.18),rgba(244,114,182,0.16),rgba(192,132,252,0.16))]",
+        "group flex items-center gap-3 rounded-2xl border border-white/10 bg-surface/60 p-4 backdrop-blur transition hover:border-white/20",
         className,
       )}
     >
-      <div className="text-3xl">🎉</div>
+      <Users className="h-5 w-5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
       <div className="min-w-0 flex-1">
-        <div className="font-semibold">Can&apos;t agree? Party Swipe</div>
+        <div className="text-sm font-medium">Watching with friends?</div>
         <div className="text-xs text-muted-foreground">
-          Everyone swipes on their own phone. We find the match.
+          Party Swipe: everyone swipes, we find the match.
         </div>
       </div>
-      <ArrowRight className="w-5 h-5 text-primary transition-transform group-hover:translate-x-1" />
+      <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
     </Link>
   );
 }
@@ -437,16 +587,15 @@ function EmptyCard({
 }) {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-surface/60 p-8 text-center backdrop-blur animate-rise">
-      <div className="text-4xl">🍿</div>
-      <div className="mt-3 font-semibold">{title}</div>
+      <div className="font-semibold">{title}</div>
       <p className="mt-1 text-sm text-muted-foreground">{body}</p>
       <div className="mt-4 flex justify-center gap-2">
         {action}
         <Link
-          to="/party"
+          to="/"
           className="h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium inline-flex items-center"
         >
-          Party Swipe
+          Find titles
         </Link>
       </div>
     </div>
