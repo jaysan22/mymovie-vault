@@ -1,3 +1,4 @@
+import { uid } from "@/lib/utils";
 import type { Title } from "@/lib/titles";
 
 const KEY = "mv:titles:v1";
@@ -31,7 +32,7 @@ export function clearLocal() {
 export function addLocalFromMeta(meta: any): Title {
   const now = new Date().toISOString();
   const row: Title = {
-    id: crypto.randomUUID(),
+    id: uid(),
     user_id: null,
     created_at: now,
     updated_at: now,
