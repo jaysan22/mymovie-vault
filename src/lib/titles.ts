@@ -63,3 +63,14 @@ export function fmtRuntime(min: number | null) {
   const m = min % 60;
   return m ? `${h}h ${m}m` : `${h}h`;
 }
+
+// A title from TMDB lists (suggestions / trending) that may not be in the library.
+// Mirrors DiscoverItem in tmdb.server.ts.
+export type DiscoverItem = SearchHit & {
+  backdrop_path: string | null;
+  overview: string | null;
+  vote_average: number | null;
+  genres: string[];
+};
+
+export const titleKey = (t: { media_type: string; tmdb_id: number }) => `${t.media_type}-${t.tmdb_id}`;

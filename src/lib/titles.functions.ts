@@ -68,3 +68,26 @@ export const bulkInsertTitlesFn = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { inserted: inserted?.length ?? 0 };
   });
+
+// Public: "Suggested for you" — TMDB recommendations based on a few of the
+// user's titles. The client hides ones already in the library.
+export const suggestFn = createServerFn({ method: "POST" })
+  .validator((d: { seeds: { tmdbId: number; mediaType: "movie" | "tv" }[] }) =>
+    z
+      .object({
+        seeds: z
+          .array(z.object({ tmdbId: z.number(), mediaType: z.enum(["movie", "tv"]) }))
+          .max(6),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { recommendationsFor } = await import("./tmdb.server");
+    return recommendationsFor(data.seeds);
+  });
+
+// Public: trending movies & shows this week (used when a library is empty).
+export const trendingFn = createServerFn({ method: "GET" }).handler(async () => {
+  const { trendingThisWeek } = await import("./tmdb.server");
+  return trendingThisWeek();
+});
