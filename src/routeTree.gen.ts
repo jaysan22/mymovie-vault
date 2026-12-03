@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as LibraryRouteImport } from './routes/library'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TonightRouteImport } from './routes/tonight'
 import { Route as PartyIndexRouteImport } from './routes/party.index'
 import { Route as PartyCodeRouteImport } from './routes/party.$code'
@@ -30,6 +31,11 @@ const BrowseRoute = BrowseRouteImport.update({
 const LibraryRoute = LibraryRouteImport.update({
   id: '/library',
   path: '/library',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TonightRoute = TonightRouteImport.update({
@@ -57,6 +63,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/library': typeof LibraryRoute
+  '/settings': typeof SettingsRoute
   '/tonight': typeof TonightRoute
   '/party/$code': typeof PartyCodeRoute
   '/title/$id': typeof TitleIdRoute
@@ -66,6 +73,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/library': typeof LibraryRoute
+  '/settings': typeof SettingsRoute
   '/tonight': typeof TonightRoute
   '/party/$code': typeof PartyCodeRoute
   '/title/$id': typeof TitleIdRoute
@@ -76,6 +84,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/library': typeof LibraryRoute
+  '/settings': typeof SettingsRoute
   '/tonight': typeof TonightRoute
   '/party/$code': typeof PartyCodeRoute
   '/title/$id': typeof TitleIdRoute
@@ -87,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/browse'
     | '/library'
+    | '/settings'
     | '/tonight'
     | '/party/$code'
     | '/title/$id'
@@ -96,6 +106,7 @@ export interface FileRouteTypes {
     | '/'
     | '/browse'
     | '/library'
+    | '/settings'
     | '/tonight'
     | '/party/$code'
     | '/title/$id'
@@ -105,6 +116,7 @@ export interface FileRouteTypes {
     | '/'
     | '/browse'
     | '/library'
+    | '/settings'
     | '/tonight'
     | '/party/$code'
     | '/title/$id'
@@ -115,6 +127,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BrowseRoute: typeof BrowseRoute
   LibraryRoute: typeof LibraryRoute
+  SettingsRoute: typeof SettingsRoute
   TonightRoute: typeof TonightRoute
   PartyCodeRoute: typeof PartyCodeRoute
   TitleIdRoute: typeof TitleIdRoute
@@ -142,6 +155,13 @@ declare module '@tanstack/react-router' {
       path: '/library'
       fullPath: '/library'
       preLoaderRoute: typeof LibraryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tonight': {
@@ -179,6 +199,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BrowseRoute: BrowseRoute,
   LibraryRoute: LibraryRoute,
+  SettingsRoute: SettingsRoute,
   TonightRoute: TonightRoute,
   PartyCodeRoute: PartyCodeRoute,
   TitleIdRoute: TitleIdRoute,

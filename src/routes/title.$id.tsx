@@ -216,7 +216,7 @@ function Detail() {
               <Field label={`My rating${myRating ? ` — ${myRating.toFixed(1)}/5` : ""}`}>
                 <StarRating
                   value={myRating}
-                  onChange={(v) => { setMyRating(v); patch({ my_rating: v }); }}
+                  onChange={(v) => { setMyRating(v); if (v != null) setStatus("Watched"); patch({ my_rating: v }); }}
                   size={24}
                 />
               </Field>

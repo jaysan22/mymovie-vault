@@ -129,3 +129,17 @@
   .animate-confetti, .animate-glow { animation: none !important; display: none; }
   .animate-pop-in, .animate-rise { animation: none !important; }
 }
+
+/* Phones: slightly denser UI. Tailwind sizes are in rem, so this scales text,
+   spacing and posters together. Inputs stay at 16px, because iOS zooms the
+   page in on any input with smaller text. */
+@media (max-width: 767px) {
+  html {
+    font-size: 14px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

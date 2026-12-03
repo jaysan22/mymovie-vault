@@ -1,17 +1,15 @@
 import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { UserRound } from "lucide-react";
+import { Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { AuthDialog } from "@/components/auth-dialog";
-import { AccountDialog } from "@/components/account-dialog";
 import { BottomNav } from "@/components/bottom-nav";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { user, loading } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
 
   const nav = [
     { to: "/", label: "Dashboard" },
@@ -55,24 +53,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="ml-auto flex items-center gap-2">
             {loading ? null : user ? (
-              <button
-                onClick={() => setAccountOpen(true)}
-                title="Account"
-                aria-label="Account"
+              <Link
+                to="/settings"
+                title="Settings"
+                aria-label="Settings"
                 className="inline-flex items-center justify-center gap-2 text-xs min-w-10 h-10 md:h-auto md:min-w-0 px-2.5 py-1.5 rounded-sm text-muted-foreground hover:text-foreground hover:bg-surface transition-colors"
               >
                 <span className="hidden sm:inline mono truncate max-w-[180px]">{user.email}</span>
                 <span className="grid place-items-center w-7 h-7 rounded-full bg-primary/15 text-primary text-xs font-semibold uppercase">
-                  {user.email?.[0] ?? <UserRound className="w-3.5 h-3.5" />}
+                  {user.email?.[0] ?? "?"}
                 </span>
-              </button>
+              </Link>
             ) : (
-              <button
-                onClick={() => setAuthOpen(true)}
-                className="text-xs h-9 md:h-auto px-3 py-1.5 rounded-sm bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-              >
-                Sign in
-              </button>
+              <>
+                <Link
+                  to="/settings"
+                  title="Settings"
+                  aria-label="Settings"
+                  className="grid place-items-center w-10 h-10 rounded-sm text-muted-foreground hover:text-foreground hover:bg-surface transition-colors"
+                >
+                  <Settings className="w-4 h-4" />
+                </Link>
+                <button
+                  onClick={() => setAuthOpen(true)}
+                  className="text-xs h-9 md:h-auto px-3 py-1.5 rounded-sm bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  Sign in
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -104,7 +112,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
       <BottomNav />
       <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
-      <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} />
     </div>
   );
 }

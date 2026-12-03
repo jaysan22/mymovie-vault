@@ -3,7 +3,7 @@ import { TitleLink } from "@/components/title-link";
 
 export function PosterCard({ title }: { title: TitleListItem }) {
   return (
-    <TitleLink title={title} className="group block w-[140px] sm:w-[160px] shrink-0">
+    <TitleLink title={title} className="group block w-[24vw] max-w-[140px] sm:w-[140px] md:w-[160px] sm:max-w-none shrink-0">
       <div className="relative w-full aspect-[2/3] rounded-md overflow-hidden border border-border bg-surface">
         {title.poster_path ? (
           <img

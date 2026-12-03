@@ -41,7 +41,7 @@ export function TitleCarousel({ label, titles }: { label: string; titles: TitleL
         <NavBtn dir="left" show={canPrev} onClick={() => scrollBy(-1)} />
         <div
           ref={ref}
-          className="flex gap-3 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 px-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          className="flex gap-2 sm:gap-3 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 px-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           {titles.map((t) => (
             <div key={t.id} className="snap-start">

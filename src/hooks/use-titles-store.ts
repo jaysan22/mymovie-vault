@@ -100,6 +100,14 @@ function restore(qc: QueryClient, snap: ReturnType<typeof snapshot>) {
   snap.forEach(([key, data]) => qc.setQueryData(key, data));
 }
 
+// Rating something means you've seen it: a rating also marks it Watched
+// (unless the same edit sets a status on purpose).
+function withRatingRule(patch: Partial<Title>): Partial<Title> {
+  return patch.my_rating != null && patch.status === undefined
+    ? { ...patch, status: "Watched" }
+    : patch;
+}
+
 export function useUpdateTitle() {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -111,6 +119,7 @@ export function useUpdateTitle() {
       id: string;
       patch: Partial<Title>;
     }): Promise<Title | null> => {
+      patch = withRatingRule(patch);
       if (user) {
         // .select() returns the saved row, including server-set fields like watched_at.
         const { data, error } = await supabase
@@ -127,7 +136,7 @@ export function useUpdateTitle() {
     onMutate: async ({ id, patch }) => {
       await qc.cancelQueries({ queryKey: ["titles"] });
       const snap = snapshot(qc);
-      patchRowInCache(qc, id, patch);
+      patchRowInCache(qc, id, withRatingRule(patch));
       return { snap };
     },
     onError: (e, _vars, ctx) => {
