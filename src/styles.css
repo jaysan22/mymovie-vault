@@ -98,3 +98,34 @@
     font-feature-settings: "tnum";
   }
 }
+
+/* ---- Tonight / Party Swipe animations ---- */
+@theme inline {
+  --animate-confetti: confetti-fall 2.4s cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
+  --animate-pop-in: pop-in 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-glow: glow 6s ease-in-out infinite alternate;
+}
+
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, -10px, 0) rotate(0deg); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate3d(var(--drift, 0px), 105vh, 0) rotate(var(--spin, 720deg)); opacity: 0; }
+}
+@keyframes pop-in {
+  0% { transform: scale(0.85); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes rise {
+  0% { transform: translateY(16px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes glow {
+  0% { transform: translate3d(-6%, -4%, 0) scale(1); opacity: 0.55; }
+  100% { transform: translate3d(6%, 4%, 0) scale(1.15); opacity: 0.85; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-confetti, .animate-glow { animation: none !important; display: none; }
+  .animate-pop-in, .animate-rise { animation: none !important; }
+}
