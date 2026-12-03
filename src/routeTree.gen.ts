@@ -12,6 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as LibraryRouteImport } from './routes/library'
+import { Route as TonightRouteImport } from './routes/tonight'
+import { Route as PartyIndexRouteImport } from './routes/party.index'
+import { Route as PartyCodeRouteImport } from './routes/party.$code'
 import { Route as TitleIdRouteImport } from './routes/title.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +32,21 @@ const LibraryRoute = LibraryRouteImport.update({
   path: '/library',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TonightRoute = TonightRouteImport.update({
+  id: '/tonight',
+  path: '/tonight',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PartyIndexRoute = PartyIndexRouteImport.update({
+  id: '/party/',
+  path: '/party/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PartyCodeRoute = PartyCodeRouteImport.update({
+  id: '/party/$code',
+  path: '/party/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TitleIdRoute = TitleIdRouteImport.update({
   id: '/title/$id',
   path: '/title/$id',
@@ -39,34 +57,68 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/library': typeof LibraryRoute
+  '/tonight': typeof TonightRoute
+  '/party/$code': typeof PartyCodeRoute
   '/title/$id': typeof TitleIdRoute
+  '/party/': typeof PartyIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/library': typeof LibraryRoute
+  '/tonight': typeof TonightRoute
+  '/party/$code': typeof PartyCodeRoute
   '/title/$id': typeof TitleIdRoute
+  '/party': typeof PartyIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/library': typeof LibraryRoute
+  '/tonight': typeof TonightRoute
+  '/party/$code': typeof PartyCodeRoute
   '/title/$id': typeof TitleIdRoute
+  '/party/': typeof PartyIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/browse' | '/library' | '/title/$id'
+  fullPaths:
+    | '/'
+    | '/browse'
+    | '/library'
+    | '/tonight'
+    | '/party/$code'
+    | '/title/$id'
+    | '/party/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/browse' | '/library' | '/title/$id'
-  id: '__root__' | '/' | '/browse' | '/library' | '/title/$id'
+  to:
+    | '/'
+    | '/browse'
+    | '/library'
+    | '/tonight'
+    | '/party/$code'
+    | '/title/$id'
+    | '/party'
+  id:
+    | '__root__'
+    | '/'
+    | '/browse'
+    | '/library'
+    | '/tonight'
+    | '/party/$code'
+    | '/title/$id'
+    | '/party/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BrowseRoute: typeof BrowseRoute
   LibraryRoute: typeof LibraryRoute
+  TonightRoute: typeof TonightRoute
+  PartyCodeRoute: typeof PartyCodeRoute
   TitleIdRoute: typeof TitleIdRoute
+  PartyIndexRoute: typeof PartyIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -92,6 +144,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tonight': {
+      id: '/tonight'
+      path: '/tonight'
+      fullPath: '/tonight'
+      preLoaderRoute: typeof TonightRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/party/': {
+      id: '/party/'
+      path: '/party'
+      fullPath: '/party/'
+      preLoaderRoute: typeof PartyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/party/$code': {
+      id: '/party/$code'
+      path: '/party/$code'
+      fullPath: '/party/$code'
+      preLoaderRoute: typeof PartyCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/title/$id': {
       id: '/title/$id'
       path: '/title/$id'
@@ -106,7 +179,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BrowseRoute: BrowseRoute,
   LibraryRoute: LibraryRoute,
+  TonightRoute: TonightRoute,
+  PartyCodeRoute: PartyCodeRoute,
   TitleIdRoute: TitleIdRoute,
+  PartyIndexRoute: PartyIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

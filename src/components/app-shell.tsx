@@ -15,6 +15,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { to: "/", label: "Dashboard" },
     { to: "/library", label: "Library" },
     { to: "/browse", label: "Browse" },
+    { to: "/tonight", label: "Tonight" },
+    { to: "/party", label: "Party Swipe" },
   ];
 
   return (
