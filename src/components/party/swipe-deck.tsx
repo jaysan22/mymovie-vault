@@ -14,9 +14,11 @@ type Drag = { x: number; y: number; dragging: boolean };
 export function SwipeDeck({
   cards,
   onVote,
+  onTap,
 }: {
   cards: PartyCard[];
   onVote: (card: PartyCard, v: Vote) => void;
+  onTap?: (card: PartyCard) => void; // a tap (not a drag) on the top card
 }) {
   const [drag, setDrag] = useState<Drag>({ x: 0, y: 0, dragging: false });
   const [flying, setFlying] = useState<Vote | null>(null);
@@ -67,6 +69,11 @@ export function SwipeDeck({
   function onPointerUp() {
     if (!start.current) return;
     start.current = null;
+    if (Math.abs(drag.x) < 6 && Math.abs(drag.y) < 6 && top && onTap) {
+      setDrag({ x: 0, y: 0, dragging: false });
+      onTap(top);
+      return;
+    }
     if (drag.x > SWIPE_X) commit("yes");
     else if (drag.x < -SWIPE_X) commit("no");
     else if (drag.y < -SWIPE_Y) commit("pass");

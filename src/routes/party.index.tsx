@@ -1,6 +1,16 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Loader2 } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Compass,
+  Heart,
+  Library,
+  Loader2,
+  Share2,
+  TrendingUp,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { PartyBackdrop, gradientText } from "@/components/party/party-ui";
@@ -8,8 +18,8 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { readLocal } from "@/lib/titles-local";
-import type { DiscoverItem, TitleListItem } from "@/lib/titles";
-import { MOODS, matchesFilters, type MoodId } from "@/lib/tonight";
+import type { TitleListItem } from "@/lib/titles";
+import { MOODS, fitsMood, matchesFilters, type MoodId } from "@/lib/tonight";
 import {
   cardFromDiscover,
   cardFromTitle,
@@ -50,20 +60,32 @@ function PartyHome() {
     () => library.filter((t) => t.status === "Watchlist" && !t._pending),
     [library],
   );
-  const [source, setSource] = useState<Source | null>(null);
-  const effectiveSource: Source = source ?? (watchlist.length >= 5 ? "watchlist" : "trending");
+  // Which sources to mix into the deck. Default: your vault if it has enough,
+  // plus suggestions (or trending when there's no library yet).
+  const [picked, setPicked] = useState<Set<Source> | null>(null);
+  const sources: Set<Source> =
+    picked ??
+    new Set<Source>(
+      watchlist.length >= 5
+        ? ["watchlist", "suggested"]
+        : library.length
+          ? ["suggested"]
+          : ["trending"],
+    );
+  const toggle = (id: Source) => {
+    const next = new Set(sources);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setPicked(next);
+  };
   const [mood, setMood] = useState<MoodId>("any");
   const [size, setSize] = useState<10 | 20>(10);
   const [creating, setCreating] = useState(false);
   const [joinCode, setJoinCode] = useState("");
 
-  const moodGenres: readonly string[] = MOODS.find((m) => m.id === mood)?.genres ?? [];
-  const fitsMood = (genres: string[]) =>
-    !moodGenres.length || genres.some((g) => moodGenres.includes(g));
-
   // Synopses aren't in the light list query; fetch them for the chosen cards only.
-  async function withOverviews(picked: TitleListItem[]): Promise<PartyCard[]> {
-    const ids = picked.map((t) => t.id);
+  async function withOverviews(chosen: TitleListItem[]): Promise<PartyCard[]> {
+    const ids = chosen.map((t) => t.id);
     let overviews = new Map<string, string | null>();
     try {
       if (user) {
@@ -75,29 +97,40 @@ function PartyHome() {
     } catch {
       /* cards still work without synopses */
     }
-    return picked.map((t) => cardFromTitle(t, overviews.get(t.id) ?? null));
+    return chosen.map((t) => cardFromTitle(t, overviews.get(t.id) ?? null));
   }
 
+  // One shuffled pool per source, then take from each in turn so the deck is a mix.
   async function buildDeck(): Promise<PartyCard[]> {
-    if (effectiveSource === "watchlist") {
+    const pools: PartyCard[][] = [];
+    if (sources.has("watchlist")) {
       let pool = watchlist.filter((t) => matchesFilters(t, { mood, time: "any", services: [] }));
-      if (pool.length < 3) {
-        if (mood !== "any") toast("Not many titles for that vibe — using your whole watchlist.");
-        pool = watchlist;
-      }
+      if (pool.length < 3) pool = watchlist;
       // Favour what you're most excited about, but mix it up.
       const top = [...pool]
         .sort((a, b) => (b.priority ?? 5) - (a.priority ?? 5))
         .slice(0, size * 2);
-      return withOverviews(shuffle(top).slice(0, size));
+      pools.push(await withOverviews(shuffle(top).slice(0, size)));
     }
-    const items: DiscoverItem[] =
-      (effectiveSource === "suggested" ? suggestions.items : trending.data) ?? [];
-    let pool = items.filter((d) => fitsMood(d.genres));
-    if (pool.length < 3) pool = items;
-    return shuffle(pool.slice(0, size * 2))
-      .slice(0, size)
-      .map(cardFromDiscover);
+    for (const id of ["suggested", "trending"] as const) {
+      if (!sources.has(id)) continue;
+      const items = (id === "suggested" ? suggestions.items : trending.data) ?? [];
+      let pool = items.filter((d) => fitsMood(mood, d.genres));
+      if (pool.length < 3) pool = items;
+      pools.push(shuffle(pool.slice(0, size * 2)).map(cardFromDiscover));
+    }
+    const deck: PartyCard[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; deck.length < size && pools.some((p) => i < p.length); i++) {
+      for (const p of pools) {
+        const c = p[i];
+        if (c && !seen.has(c.key) && deck.length < size) {
+          seen.add(c.key);
+          deck.push(c);
+        }
+      }
+    }
+    return deck;
   }
 
   async function create() {
@@ -105,17 +138,14 @@ function PartyHome() {
     try {
       const deck = await buildDeck();
       if (deck.length < 2) {
-        toast.error("Not enough titles for a party yet. Try Trending.");
+        toast.error("Not enough titles for a party yet. Try adding Trending.");
         return;
       }
       const me = loadMe();
       const code = newCode();
-      const label =
-        effectiveSource === "watchlist"
-          ? "From the vault"
-          : effectiveSource === "suggested"
-            ? "Suggested picks"
-            : "Trending this week";
+      const label = [...sources]
+        .map((s) => (s === "watchlist" ? "Vault" : s === "suggested" ? "Suggested" : "Trending"))
+        .join(" + ");
       saveHostState(code, {
         hostId: me.id,
         deckLabel: label,
@@ -139,18 +169,22 @@ function PartyHome() {
     if (code.length >= 4) navigate({ to: "/party/$code", params: { code } });
   }
 
-  const sourceReady =
-    effectiveSource === "watchlist"
-      ? watchlist.length >= 2
-      : effectiveSource === "suggested"
-        ? !suggestions.isPending && suggestions.items.length > 0
-        : !trending.isPending && (trending.data?.length ?? 0) > 0;
+  const loading =
+    (sources.has("suggested") && suggestions.isPending) ||
+    (sources.has("trending") && trending.isPending);
+  const canStart = sources.size > 0 && !loading;
 
-  const options: { id: Source; emoji: string; title: string; sub: string; disabled?: boolean }[] = [
+  const options: {
+    id: Source;
+    icon: typeof Library;
+    title: string;
+    sub: string;
+    disabled?: boolean;
+  }[] = [
     {
       id: "watchlist",
-      emoji: "🍿",
-      title: "From my vault",
+      icon: Library,
+      title: "My vault",
       sub: watchlist.length
         ? `${watchlist.length} titles on your watchlist`
         : "Your watchlist is empty",
@@ -160,13 +194,18 @@ function PartyHome() {
       ? [
           {
             id: "suggested" as const,
-            emoji: "✨",
+            icon: Compass,
             title: "Suggested for me",
             sub: "New picks based on your taste",
           },
         ]
       : []),
-    { id: "trending", emoji: "🔥", title: "Trending this week", sub: "What everyone's watching" },
+    {
+      id: "trending",
+      icon: TrendingUp,
+      title: "Trending this week",
+      sub: "What everyone's watching",
+    },
   ];
 
   return (
@@ -176,14 +215,16 @@ function PartyHome() {
         <div className="mx-auto max-w-lg space-y-8 px-4 py-8 md:py-12">
           {/* Hero */}
           <section className="text-center animate-rise">
-            <div className="text-5xl">🎉</div>
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-white/10 bg-surface/70 text-primary backdrop-blur">
+              <Users className="h-6 w-6" />
+            </div>
             <h1
               className={`mt-3 text-4xl md:text-5xl font-black italic tracking-tight ${gradientText}`}
             >
               Party Swipe
             </h1>
             <p className="mx-auto mt-3 max-w-sm text-sm text-foreground/75">
-              Can&apos;t agree on what to watch? Everyone swipes on their own phone — no app, no
+              Can&apos;t agree on what to watch? Everyone swipes on their own phone. No app, no
               signup. When everyone says yes,{" "}
               <span className="text-foreground">it&apos;s a match.</span>
             </p>
@@ -214,24 +255,32 @@ function PartyHome() {
             <h2 className="text-lg font-semibold">Host a party</h2>
 
             <div className="space-y-2">
-              <Label>Deck</Label>
+              <Label>Deck · pick any</Label>
               <div className="grid gap-2">
                 {options.map((o) => {
-                  const active = effectiveSource === o.id;
+                  const active = sources.has(o.id) && !o.disabled;
+                  const Icon = o.icon;
                   return (
                     <button
                       key={o.id}
                       disabled={o.disabled}
-                      onClick={() => setSource(o.id)}
-                      aria-pressed={active}
+                      onClick={() => toggle(o.id)}
+                      role="checkbox"
+                      aria-checked={active}
                       className={cn(
                         "flex items-center gap-3 rounded-xl border p-3 text-left transition active:scale-[0.99] disabled:opacity-40",
                         active
-                          ? "border-primary/60 bg-primary/12"
+                          ? "border-primary/50 bg-primary/10"
                           : "border-border bg-background/40 hover:bg-surface-hover",
                       )}
                     >
-                      <span className="text-2xl">{o.emoji}</span>
+                      <Icon
+                        className={cn(
+                          "h-5 w-5 shrink-0",
+                          active ? "text-primary" : "text-muted-foreground",
+                        )}
+                        strokeWidth={1.75}
+                      />
                       <span className="min-w-0 flex-1">
                         <span className={cn("block text-sm font-medium", active && "text-primary")}>
                           {o.title}
@@ -240,12 +289,14 @@ function PartyHome() {
                       </span>
                       <span
                         className={cn(
-                          "h-5 w-5 rounded-full border-2",
+                          "grid h-5 w-5 place-items-center rounded-md border transition",
                           active
-                            ? "border-primary bg-primary shadow-[inset_0_0_0_3px_var(--color-surface)]"
+                            ? "border-primary bg-primary text-primary-foreground"
                             : "border-border",
                         )}
-                      />
+                      >
+                        {active && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                      </span>
                     </button>
                   );
                 })}
@@ -267,7 +318,7 @@ function PartyHome() {
                         : "border-border bg-background/40 text-muted-foreground",
                     )}
                   >
-                    {m.emoji} {m.label}
+                    {m.label}
                   </button>
                 ))}
               </div>
@@ -293,10 +344,10 @@ function PartyHome() {
 
             <button
               onClick={create}
-              disabled={creating || !sourceReady}
+              disabled={creating || !canStart}
               className="group flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-400 to-fuchsia-500 text-base font-semibold text-black shadow-[0_15px_40px_-12px_rgba(244,114,182,0.7)] transition active:scale-[0.98] disabled:opacity-50"
             >
-              {creating || !sourceReady ? (
+              {creating || loading ? (
                 <Loader2 className="h-5 w-5 animate-spin" />
               ) : (
                 <>
@@ -309,17 +360,19 @@ function PartyHome() {
 
           {/* How it works */}
           <section className="grid grid-cols-3 gap-3 text-center animate-rise [animation-delay:240ms]">
-            {[
-              ["📲", "Share the code"],
-              ["👆", "Everyone swipes"],
-              ["💛", "Match = movie night"],
-            ].map(([e, t]) => (
+            {(
+              [
+                [Share2, "Share the code"],
+                [Users, "Everyone swipes"],
+                [Heart, "Match = movie night"],
+              ] as const
+            ).map(([Icon, t]) => (
               <div
                 key={t}
                 className="rounded-2xl border border-white/5 bg-surface/50 p-3 backdrop-blur"
               >
-                <div className="text-2xl">{e}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">{t}</div>
+                <Icon className="mx-auto h-5 w-5 text-muted-foreground" strokeWidth={1.75} />
+                <div className="mt-1.5 text-[11px] text-muted-foreground">{t}</div>
               </div>
             ))}
           </section>

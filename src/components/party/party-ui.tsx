@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { Member } from "@/lib/party";
+import { initials, memberColor, type Member } from "@/lib/party";
 
 // Slowly drifting coloured glows behind party screens.
 export function PartyBackdrop() {
@@ -25,24 +25,26 @@ export function Avatar({
   ring,
   className,
 }: {
-  member: Pick<Member, "name" | "emoji">;
+  member: Member;
   size?: "sm" | "md" | "lg";
   ring?: boolean;
   className?: string;
 }) {
+  const color = memberColor(member.id);
   return (
     <div
       title={member.name}
+      style={{ backgroundColor: `${color}26`, color, borderColor: `${color}55` }}
       className={cn(
-        "grid shrink-0 place-items-center rounded-full bg-surface-hover border border-white/10",
-        size === "sm" && "h-6 w-6 text-xs",
-        size === "md" && "h-10 w-10 text-xl",
-        size === "lg" && "h-16 w-16 text-3xl",
+        "grid shrink-0 place-items-center rounded-full border font-semibold tracking-tight",
+        size === "sm" && "h-6 w-6 text-[9px]",
+        size === "md" && "h-10 w-10 text-sm",
+        size === "lg" && "h-16 w-16 text-xl",
         ring && "ring-2 ring-primary ring-offset-2 ring-offset-background",
         className,
       )}
     >
-      {member.emoji}
+      {initials(member.name)}
     </div>
   );
 }

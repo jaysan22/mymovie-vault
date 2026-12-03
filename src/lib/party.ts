@@ -10,6 +10,7 @@ import {
   type StreamingProvider,
   type TitleListItem,
 } from "@/lib/titles";
+import { uid } from "@/lib/utils";
 
 export type Vote = "yes" | "no" | "pass";
 
@@ -28,7 +29,7 @@ export type PartyCard = {
   recommended_by: string | null;
 };
 
-export type Member = { id: string; name: string; emoji: string };
+export type Member = { id: string; name: string };
 
 export type PartyPhase = "lobby" | "swiping" | "results";
 
@@ -42,24 +43,30 @@ export type PartyState = {
   createdAt: number;
 };
 
-export const EMOJIS = [
-  "🦊",
-  "🐼",
-  "🐸",
-  "🦄",
-  "🐙",
-  "🐯",
-  "🐵",
-  "🦁",
-  "🐧",
-  "🐨",
-  "🐰",
-  "🦖",
-  "👽",
-  "🤖",
-  "🍕",
-  "🌮",
+// Avatars are initials on a muted colour picked from the member id, so the
+// same person always gets the same colour on every phone.
+const AVATAR_COLORS = [
+  "#7c8cf5", // periwinkle
+  "#5fb8a5", // sage
+  "#d98b6a", // terracotta
+  "#c58bd6", // lilac
+  "#e0b862", // amber
+  "#6aa9d9", // sky
+  "#d9768f", // rose
+  "#9bb56a", // olive
 ];
+
+export function memberColor(id: string) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+
+export function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
+}
 
 // ---------- Room codes ----------
 
@@ -85,22 +92,18 @@ const ME_KEY = "mv:party:me";
 export function loadMe(): Member & { named: boolean } {
   try {
     const saved = JSON.parse(localStorage.getItem(ME_KEY) || "null");
-    if (saved?.id) return { ...saved, named: !!saved.name };
+    if (saved?.id) return { id: saved.id, name: saved.name ?? "", named: !!saved.name };
   } catch {
     /* ignore */
   }
-  const me = {
-    id: crypto.randomUUID(),
-    name: "",
-    emoji: EMOJIS[Math.floor(Math.random() * EMOJIS.length)],
-  };
+  const me = { id: uid(), name: "" };
   saveMe(me);
   return { ...me, named: false };
 }
 
 export function saveMe(me: Member) {
   try {
-    localStorage.setItem(ME_KEY, JSON.stringify({ id: me.id, name: me.name, emoji: me.emoji }));
+    localStorage.setItem(ME_KEY, JSON.stringify({ id: me.id, name: me.name }));
   } catch {
     /* ignore */
   }

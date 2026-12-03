@@ -1,10 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Copy, Loader2, Share2 } from "lucide-react";
+import { Check, Copy, Heart, Loader2, Redo2, SearchX, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { posterUrl } from "@/lib/titles";
-import { EMOJIS, normalizeCode, votedCount, type PartyCard, type PartyState } from "@/lib/party";
+import {
+  normalizeCode,
+  votedCount,
+  type Member,
+  type PartyCard,
+  type PartyState,
+} from "@/lib/party";
+import { usePreview } from "@/components/title-preview";
+import { useSettings } from "@/hooks/use-settings";
 import { useParty } from "@/hooks/use-party";
 import { SwipeDeck } from "@/components/party/swipe-deck";
 import { MatchOverlay } from "@/components/party/match-overlay";
@@ -19,7 +27,7 @@ export const Route = createFileRoute("/party/$code")({
         name: "description",
         content: "You're invited to Party Swipe! Swipe on movies together and find the match.",
       },
-      { property: "og:title", content: "You're invited to Party Swipe 🎉" },
+      { property: "og:title", content: "You're invited to Party Swipe" },
       {
         property: "og:description",
         content: "Help pick what we watch tonight. Swipe right on what you'd watch.",
@@ -32,6 +40,8 @@ export const Route = createFileRoute("/party/$code")({
 function PartyRoom() {
   const code = normalizeCode(Route.useParams().code);
   const p = useParty(code);
+  const preview = usePreview();
+  const { displayName } = useSettings();
   const [celebrate, setCelebrate] = useState<PartyCard | null>(null);
   const [peek, setPeek] = useState(false);
   const celebrated = useRef(new Set<string>());
@@ -63,7 +73,7 @@ function PartyRoom() {
   } else if (!state) {
     body = (
       <Centered>
-        <div className="text-5xl">🔍</div>
+        <SearchX className="h-10 w-10 text-muted-foreground" strokeWidth={1.5} />
         <h1 className="text-2xl font-semibold">
           {p.status === "error" ? "Couldn't connect" : "Party not found"}
         </h1>
@@ -94,8 +104,7 @@ function PartyRoom() {
         state={state}
         hostName={p.members.find((m) => m.id === state.hostId)?.name}
         isHost={p.isHost}
-        defaultName={p.me.name}
-        defaultEmoji={p.me.emoji}
+        defaultName={p.me.name || displayName}
         onJoin={p.join}
       />
     );
@@ -138,14 +147,20 @@ function PartyRoom() {
         />
         {remaining.length ? (
           <>
-            <SwipeDeck cards={remaining} onVote={(card, v) => p.vote(card.key, v)} />
+            <SwipeDeck
+              cards={remaining}
+              onVote={(card, v) => p.vote(card.key, v)}
+              onTap={preview}
+            />
             <div className="text-center text-xs mono text-muted-foreground">
               {state.deck.length - remaining.length + 1} / {state.deck.length}
             </div>
           </>
         ) : (
           <Centered className="min-h-[50svh]">
-            <div className="text-5xl animate-pop-in">🙌</div>
+            <div className="grid h-14 w-14 place-items-center rounded-full bg-emerald-400/15 text-emerald-300 animate-pop-in">
+              <Check className="h-7 w-7" />
+            </div>
             <h2 className="text-2xl font-semibold">You&apos;re done!</h2>
             <p className="text-sm text-muted-foreground">
               {waitingOn.length
@@ -233,23 +248,20 @@ function JoinGate({
   hostName,
   isHost,
   defaultName,
-  defaultEmoji,
   onJoin,
 }: {
   state: PartyState;
   hostName?: string;
   isHost: boolean;
   defaultName: string;
-  defaultEmoji: string;
-  onJoin: (name: string, emoji: string) => void;
+  onJoin: (name: string) => void;
 }) {
   const [name, setName] = useState(defaultName);
-  const [emoji, setEmoji] = useState(defaultEmoji);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        onJoin(name, emoji);
+        onJoin(name);
       }}
       className="mx-auto max-w-sm space-y-6 py-4 text-center animate-rise"
     >
@@ -260,7 +272,7 @@ function JoinGate({
         </h1>
         <p className="mt-2 text-sm text-foreground/75">
           {isHost
-            ? "Pick a name and an avatar so friends know it's you."
+            ? "Add your name so friends know it's you."
             : `${hostName ?? "A friend"} wants help picking what to watch. ${state.deck.length} titles, one match.`}
         </p>
       </div>
@@ -280,32 +292,13 @@ function JoinGate({
           autoComplete="nickname"
           className="h-12 w-full rounded-xl border border-border bg-background/60 px-4 text-base focus:border-primary/60 focus:outline-none"
         />
-        <div className="grid grid-cols-8 gap-1.5">
-          {EMOJIS.map((e) => (
-            <button
-              key={e}
-              type="button"
-              onClick={() => setEmoji(e)}
-              aria-pressed={emoji === e}
-              aria-label={`Avatar ${e}`}
-              className={cn(
-                "grid aspect-square place-items-center rounded-lg text-xl transition active:scale-90",
-                emoji === e
-                  ? "bg-primary/20 ring-2 ring-primary"
-                  : "bg-background/40 hover:bg-surface-hover",
-              )}
-            >
-              {e}
-            </button>
-          ))}
-        </div>
       </div>
       <button
         type="submit"
         disabled={!name.trim()}
         className="h-14 w-full rounded-2xl bg-gradient-to-r from-amber-400 via-rose-400 to-fuchsia-500 text-base font-semibold text-black shadow-[0_15px_40px_-12px_rgba(244,114,182,0.7)] transition active:scale-[0.98] disabled:opacity-50"
       >
-        {isHost ? "Open the lobby" : "Join the party"} {emoji}
+        {isHost ? "Open the lobby" : "Join the party"}
       </button>
     </form>
   );
@@ -321,7 +314,7 @@ function Lobby({
 }: {
   code: string;
   state: PartyState;
-  members: { id: string; name: string; emoji: string }[];
+  members: Member[];
   meId: string;
   isHost: boolean;
   onStart: () => void;
@@ -331,7 +324,7 @@ function Lobby({
 
   async function share() {
     const data = {
-      title: "Party Swipe 🎉",
+      title: "Party Swipe",
       text: `Help pick what we watch tonight! Code: ${code}`,
       url,
     };
@@ -417,19 +410,17 @@ function Lobby({
           {state.deck.length} titles · {state.deckLabel}
         </div>
         <div className="flex justify-center gap-4 text-xs text-muted-foreground">
-          <span>
-            <span className="text-rose-400">✕</span> nope
+          <span className="inline-flex items-center gap-1">
+            <X className="h-3.5 w-3.5 text-rose-400" /> nope
           </span>
-          <span>
-            <span className="text-sky-300">↷</span> pass
+          <span className="inline-flex items-center gap-1">
+            <Redo2 className="h-3.5 w-3.5 text-sky-300" /> pass
           </span>
-          <span>
-            <span className="text-emerald-400">♥</span> yes
+          <span className="inline-flex items-center gap-1">
+            <Heart className="h-3.5 w-3.5 fill-current text-emerald-400" /> yes
           </span>
         </div>
-        <p className="text-xs text-muted-foreground">
-          When everyone says yes, it&apos;s a match ✨
-        </p>
+        <p className="text-xs text-muted-foreground">When everyone says yes, it&apos;s a match.</p>
       </section>
 
       {isHost ? (
@@ -457,20 +448,23 @@ function PosterFan({ cards, small }: { cards: PartyCard[]; small?: boolean }) {
   return (
     <div className={cn("relative mx-auto flex justify-center", small ? "h-24" : "h-36")}>
       {three.map((c, i) => (
-        <img
+        // The wrapper holds the fan position; the image does the pop-in
+        // (an animation's transform would otherwise replace the fan's).
+        <div
           key={c.key}
-          src={posterUrl(c.poster_path, "w185") || ""}
-          alt=""
-          className={cn(
-            "absolute aspect-[2/3] rounded-lg border border-white/15 object-cover shadow-xl animate-pop-in",
-            w,
-          )}
+          className={cn("absolute", w)}
           style={{
             transform: `translateX(${(i - 1) * (small ? 36 : 54)}px) rotate(${(i - 1) * 9}deg) translateY(${i === 1 ? -6 : 4}px)`,
             zIndex: i === 1 ? 3 : 1,
-            animationDelay: `${i * 80}ms`,
           }}
-        />
+        >
+          <img
+            src={posterUrl(c.poster_path, "w185") || ""}
+            alt=""
+            className="aspect-[2/3] w-full rounded-lg border border-white/15 object-cover shadow-xl animate-pop-in"
+            style={{ animationDelay: `${i * 80}ms` }}
+          />
+        </div>
       ))}
     </div>
   );

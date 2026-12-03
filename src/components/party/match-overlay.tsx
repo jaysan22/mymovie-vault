@@ -45,7 +45,7 @@ export function MatchOverlay({
       </div>
       <div className="text-center animate-rise [animation-delay:200ms]">
         <div className="text-xl font-semibold">{card.title}</div>
-        <div className="mt-1 text-sm text-white/70">Everyone said yes 💛</div>
+        <div className="mt-1 text-sm text-white/70">Everyone said yes</div>
         <div className="mt-3 flex justify-center -space-x-2">
           {members.map((m) => (
             <Avatar key={m.id} member={m} className="border-2 border-black" />
@@ -57,7 +57,7 @@ export function MatchOverlay({
           onClick={onSeeResults}
           className="h-12 rounded-xl bg-primary font-semibold text-primary-foreground shadow-[0_10px_40px_-10px_var(--color-primary)] active:scale-[0.98]"
         >
-          Let&apos;s watch this 🍿
+          Let&apos;s watch this
         </button>
         <button
           onClick={onKeepSwiping}

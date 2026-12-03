@@ -20,6 +20,9 @@ export type PartyStatus = "connecting" | "live" | "not-found" | "error";
 //   vote   (anyone -> all)   { memberId, key, vote }
 export function useParty(code: string) {
   const [me, setMe] = useState<(Member & { named: boolean }) | null>(null);
+  // Channel callbacks are set up once; this ref lets them see my latest name.
+  const meRef = useRef(me);
+  meRef.current = me;
   const [state, setState] = useState<PartyState | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [status, setStatus] = useState<PartyStatus>("connecting");
@@ -79,7 +82,6 @@ export function useParty(code: string) {
           Object.values(ps).map((arr) => ({
             id: arr[0].id,
             name: arr[0].name,
-            emoji: arr[0].emoji,
           })),
         );
       })
@@ -110,7 +112,8 @@ export function useParty(code: string) {
           subscribedRef.current = true;
           if (isHostRef.current) {
             setStatus("live");
-            void channel.track({ id: me.id, name: me.name || "Host", emoji: me.emoji });
+            const cur = meRef.current ?? me;
+            void channel.track({ id: cur.id, name: cur.name || "Host" });
           } else {
             broadcast("hello", {});
           }
@@ -144,13 +147,13 @@ export function useParty(code: string) {
   // ---- actions ----
 
   const join = useCallback(
-    (name: string, emoji: string) => {
+    (name: string) => {
       if (!me) return;
-      const next = { ...me, name: name.trim().slice(0, 20) || "Guest", emoji, named: true };
+      const next = { ...me, name: name.trim().slice(0, 20) || "Guest", named: true };
       saveMe(next);
       setMe(next);
       setJoined(true);
-      void channelRef.current?.track({ id: next.id, name: next.name, emoji: next.emoji });
+      void channelRef.current?.track({ id: next.id, name: next.name });
     },
     [me],
   );

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, Heart, Plus, X } from "lucide-react";
+import { usePreview } from "@/components/title-preview";
 import { Confetti } from "@/components/confetti";
 import { cn } from "@/lib/utils";
 import { posterUrl, titleKey } from "@/lib/titles";
@@ -18,6 +19,7 @@ export function PartyResults({
   isHost: boolean;
 }) {
   const quickAdd = useQuickAdd();
+  const preview = usePreview();
   const { data: library = [] } = useTitlesQuery();
   const inVault = useMemo(() => new Set(library.map(titleKey)), [library]);
 
@@ -31,7 +33,6 @@ export function PartyResults({
   if (!winner || winner.yes.length === 0) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-10 text-center animate-rise">
-        <div className="text-5xl">🫠</div>
         <h2 className="text-2xl font-semibold">No yeses this round</h2>
         <p className="text-sm text-muted-foreground">Tough crowd. Try a different deck or vibe.</p>
         <Link
@@ -80,11 +81,17 @@ export function PartyResults({
         <div className="relative mx-auto mt-6 w-[min(64vw,260px)] animate-pop-in">
           <div className="absolute -inset-5 rounded-[2rem] bg-gradient-to-br from-amber-400/40 via-rose-400/35 to-fuchsia-500/40 blur-2xl" />
           {winner.card.poster_path && (
-            <img
-              src={posterUrl(winner.card.poster_path, "w500") || ""}
-              alt=""
-              className="relative aspect-[2/3] w-full rounded-2xl border border-white/20 object-cover shadow-2xl"
-            />
+            <button
+              onClick={() => preview(winner.card)}
+              aria-label={`Details for ${winner.card.title}`}
+              className="relative block w-full active:scale-[0.98] transition"
+            >
+              <img
+                src={posterUrl(winner.card.poster_path, "w500") || ""}
+                alt=""
+                className="aspect-[2/3] w-full rounded-2xl border border-white/20 object-cover shadow-2xl"
+              />
+            </button>
           )}
         </div>
         <h2 className="mt-5 text-2xl font-semibold tracking-tight">{winner.card.title}</h2>
@@ -113,39 +120,48 @@ export function PartyResults({
               style={{ animationDelay: `${i * 30}ms` }}
             >
               <span className="w-5 text-center text-xs mono text-muted-foreground">{i + 1}</span>
-              {r.card.poster_path ? (
-                <img
-                  src={posterUrl(r.card.poster_path, "w92") || ""}
-                  alt=""
-                  loading="lazy"
-                  className="h-[54px] w-9 rounded object-cover"
-                />
-              ) : (
-                <div className="h-[54px] w-9 rounded bg-background" />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">
-                  {r.card.title} {r.match && <span title="Everyone said yes">✨</span>}
+              <button
+                onClick={() => preview(r.card)}
+                aria-label={`Details for ${r.card.title}`}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              >
+                {r.card.poster_path ? (
+                  <img
+                    src={posterUrl(r.card.poster_path, "w92") || ""}
+                    alt=""
+                    loading="lazy"
+                    className="h-[54px] w-9 shrink-0 rounded object-cover"
+                  />
+                ) : (
+                  <div className="h-[54px] w-9 shrink-0 rounded bg-background" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">
+                    {r.card.title}
+                    {r.match && (
+                      <span className="ml-1.5 rounded-full bg-emerald-400/15 px-1.5 py-0.5 align-middle text-[10px] text-emerald-300">
+                        match
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-3 text-xs mono">
+                    <span className="inline-flex items-center gap-1 text-emerald-400">
+                      <Heart className="h-3 w-3 fill-current" /> {r.yes.length}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-rose-400/80">
+                      <X className="h-3 w-3" /> {r.no.length}
+                    </span>
+                    <span className="flex -space-x-1.5">
+                      {r.yes.slice(0, 5).map((id) => {
+                        const m = byId.get(id);
+                        return m ? (
+                          <Avatar key={id} member={m} size="sm" className="border-background" />
+                        ) : null;
+                      })}
+                    </span>
+                  </div>
                 </div>
-                <div className="mt-0.5 flex items-center gap-3 text-xs mono">
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
-                    <Heart className="h-3 w-3 fill-current" /> {r.yes.length}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-rose-400/80">
-                    <X className="h-3 w-3" /> {r.no.length}
-                  </span>
-                  <span className="flex -space-x-1">
-                    {r.yes.slice(0, 5).map((id) => {
-                      const m = byId.get(id);
-                      return m ? (
-                        <span key={id} className="text-sm">
-                          {m.emoji}
-                        </span>
-                      ) : null;
-                    })}
-                  </span>
-                </div>
-              </div>
+              </button>
               {addButton(r.card)}
             </li>
           ))}
@@ -166,7 +182,7 @@ export function PartyResults({
           </>
         ) : (
           <>
-            <div className="font-semibold">Keep your own watchlist, like your host 🍿</div>
+            <div className="font-semibold">Keep your own watchlist, like your host</div>
             <p className="text-xs text-muted-foreground">
               MovieVault is a fast, simple vault for everything you want to watch. Free, no signup
               needed.
