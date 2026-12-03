@@ -1,0 +1,193 @@
+import { useMemo } from "react";
+import { Link } from "@tanstack/react-router";
+import { Check, Heart, Plus, X } from "lucide-react";
+import { Confetti } from "@/components/confetti";
+import { cn } from "@/lib/utils";
+import { posterUrl, titleKey } from "@/lib/titles";
+import { tally, type Member, type PartyState } from "@/lib/party";
+import { useQuickAdd, useTitlesQuery } from "@/hooks/use-titles-store";
+import { Avatar, gradientText } from "@/components/party/party-ui";
+
+export function PartyResults({
+  state,
+  members,
+  isHost,
+}: {
+  state: PartyState;
+  members: Member[];
+  isHost: boolean;
+}) {
+  const quickAdd = useQuickAdd();
+  const { data: library = [] } = useTitlesQuery();
+  const inVault = useMemo(() => new Set(library.map(titleKey)), [library]);
+
+  // Everyone who voted, even if they've since left.
+  const voterIds = useMemo(() => Object.keys(state.votes), [state.votes]);
+  const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+  const rows = useMemo(() => tally(state, voterIds), [state, voterIds]);
+  const winner = rows[0];
+  const voters = voterIds.length;
+
+  if (!winner || winner.yes.length === 0) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 py-10 text-center animate-rise">
+        <div className="text-5xl">🫠</div>
+        <h2 className="text-2xl font-semibold">No yeses this round</h2>
+        <p className="text-sm text-muted-foreground">Tough crowd. Try a different deck or vibe.</p>
+        <Link
+          to="/party"
+          className="inline-flex h-12 items-center rounded-xl bg-primary px-6 font-semibold text-primary-foreground"
+        >
+          New party
+        </Link>
+      </div>
+    );
+  }
+
+  const addButton = (card: (typeof rows)[number]["card"], big = false) =>
+    inVault.has(card.key) ? (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 text-emerald-400/90",
+          big ? "text-sm" : "text-xs",
+        )}
+      >
+        <Check className="h-4 w-4" /> In your vault
+      </span>
+    ) : (
+      <button
+        onClick={() => void quickAdd(card)}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 text-primary transition active:scale-95",
+          big ? "h-10 px-4 text-sm font-medium" : "h-8 px-3 text-xs",
+        )}
+      >
+        <Plus className="h-4 w-4" /> {big ? "Save to my vault" : "Vault"}
+      </button>
+    );
+
+  return (
+    <div className="mx-auto max-w-xl space-y-8 pb-10">
+      <Confetti />
+      {/* Winner */}
+      <section className="text-center animate-rise">
+        <div className="text-xs uppercase tracking-[0.25em] text-muted-foreground">
+          Tonight&apos;s pick
+        </div>
+        <div className={`mt-1 text-4xl font-black italic tracking-tight ${gradientText}`}>
+          {winner.match ? "Perfect match!" : "The crowd has spoken"}
+        </div>
+        <div className="relative mx-auto mt-6 w-[min(64vw,260px)] animate-pop-in">
+          <div className="absolute -inset-5 rounded-[2rem] bg-gradient-to-br from-amber-400/40 via-rose-400/35 to-fuchsia-500/40 blur-2xl" />
+          {winner.card.poster_path && (
+            <img
+              src={posterUrl(winner.card.poster_path, "w500") || ""}
+              alt=""
+              className="relative aspect-[2/3] w-full rounded-2xl border border-white/20 object-cover shadow-2xl"
+            />
+          )}
+        </div>
+        <h2 className="mt-5 text-2xl font-semibold tracking-tight">{winner.card.title}</h2>
+        <div className="mt-1 text-sm text-muted-foreground mono">
+          {winner.yes.length}/{voters} said yes{winner.card.year ? ` · ${winner.card.year}` : ""}
+        </div>
+        <div className="mt-3 flex justify-center -space-x-2">
+          {winner.yes.map((id) => {
+            const m = byId.get(id);
+            return m ? <Avatar key={id} member={m} className="border-2 border-background" /> : null;
+          })}
+        </div>
+        <div className="mt-4 flex justify-center">{addButton(winner.card, true)}</div>
+      </section>
+
+      {/* Full ranking */}
+      <section className="space-y-2">
+        <h3 className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+          Full results
+        </h3>
+        <ol className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface/70 backdrop-blur">
+          {rows.map((r, i) => (
+            <li
+              key={r.card.key}
+              className="flex items-center gap-3 px-3 py-2.5 animate-rise"
+              style={{ animationDelay: `${i * 30}ms` }}
+            >
+              <span className="w-5 text-center text-xs mono text-muted-foreground">{i + 1}</span>
+              {r.card.poster_path ? (
+                <img
+                  src={posterUrl(r.card.poster_path, "w92") || ""}
+                  alt=""
+                  loading="lazy"
+                  className="h-[54px] w-9 rounded object-cover"
+                />
+              ) : (
+                <div className="h-[54px] w-9 rounded bg-background" />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium">
+                  {r.card.title} {r.match && <span title="Everyone said yes">✨</span>}
+                </div>
+                <div className="mt-0.5 flex items-center gap-3 text-xs mono">
+                  <span className="inline-flex items-center gap-1 text-emerald-400">
+                    <Heart className="h-3 w-3 fill-current" /> {r.yes.length}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-rose-400/80">
+                    <X className="h-3 w-3" /> {r.no.length}
+                  </span>
+                  <span className="flex -space-x-1">
+                    {r.yes.slice(0, 5).map((id) => {
+                      const m = byId.get(id);
+                      return m ? (
+                        <span key={id} className="text-sm">
+                          {m.emoji}
+                        </span>
+                      ) : null;
+                    })}
+                  </span>
+                </div>
+              </div>
+              {addButton(r.card)}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* The viral loop: guests get their own vault, everyone can host the next one. */}
+      <section className="space-y-3 rounded-2xl border border-white/10 bg-[linear-gradient(135deg,rgba(228,176,98,0.14),rgba(244,114,182,0.12),rgba(192,132,252,0.14))] p-5 text-center">
+        {isHost ? (
+          <>
+            <div className="font-semibold">Again tomorrow?</div>
+            <Link
+              to="/party"
+              className="inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground"
+            >
+              Start a new party
+            </Link>
+          </>
+        ) : (
+          <>
+            <div className="font-semibold">Keep your own watchlist, like your host 🍿</div>
+            <p className="text-xs text-muted-foreground">
+              MovieVault is a fast, simple vault for everything you want to watch. Free, no signup
+              needed.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link
+                to="/"
+                className="inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground"
+              >
+                Open MovieVault
+              </Link>
+              <Link
+                to="/party"
+                className="inline-flex h-11 items-center rounded-xl border border-white/15 px-5 text-sm"
+              >
+                Host your own party
+              </Link>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
