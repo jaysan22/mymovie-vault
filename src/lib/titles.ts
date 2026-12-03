@@ -46,7 +46,10 @@ export function statusClass(status: string) {
   }
 }
 
-export function posterUrl(path: string | null, size: "w92" | "w185" | "w342" | "w500" = "w185") {
+export function posterUrl(
+  path: string | null,
+  size: "w92" | "w185" | "w342" | "w500" | "w780" = "w185",
+) {
   if (!path) return null;
   return `https://image.tmdb.org/t/p/${size}${path}`;
 }
@@ -73,4 +76,5 @@ export type DiscoverItem = SearchHit & {
   genres: string[];
 };
 
-export const titleKey = (t: { media_type: string; tmdb_id: number }) => `${t.media_type}-${t.tmdb_id}`;
+export const titleKey = (t: { media_type: string; tmdb_id: number }) =>
+  `${t.media_type}-${t.tmdb_id}`;

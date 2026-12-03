@@ -6,6 +6,7 @@ import { searchTitlesFn } from "@/lib/titles.functions";
 import { posterUrl, type SearchHit } from "@/lib/titles";
 import { cn } from "@/lib/utils";
 import { useQuickAdd, useTitlesQuery } from "@/hooks/use-titles-store";
+import { usePreview } from "@/components/title-preview";
 
 // Used by the bottom nav to focus the search box.
 export const SEARCH_INPUT_ID = "title-search-input";
@@ -20,6 +21,7 @@ export function TitleSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const quickAdd = useQuickAdd();
+  const preview = usePreview();
   const { data: library = [] } = useTitlesQuery();
 
   // Wait until typing pauses before searching.
@@ -56,7 +58,8 @@ export function TitleSearch() {
     return () => window.removeEventListener("click", onClick);
   }, []);
 
-  function pick(hit: SearchHit) {
+  // Tap a result: look at it first (or open it, if it's already in the library).
+  function openHit(hit: SearchHit) {
     if (stale) return;
     const existingId = inLibrary.get(hitKey(hit));
     if (existingId) {
@@ -65,8 +68,13 @@ export function TitleSearch() {
       navigate({ to: "/title/$id", params: { id: existingId } });
       return;
     }
+    preview(hit);
+  }
+
+  // Tap the + : add straight away and stay here, ready for the next search.
+  function add(hit: SearchHit) {
+    if (stale || inLibrary.has(hitKey(hit))) return;
     void quickAdd(hit);
-    // Stay here: clear the box so the next title can be searched right away.
     setQ("");
     setOpen(false);
     inputRef.current?.focus();
@@ -119,41 +127,52 @@ export function TitleSearch() {
           {hits.map((h) => {
             const added = inLibrary.has(hitKey(h));
             return (
-              <button
+              <div
                 key={hitKey(h)}
-                onClick={() => pick(h)}
-                className="w-full flex items-center gap-3 px-3 py-2 min-h-[64px] text-left hover:bg-surface-hover active:bg-surface-hover border-b border-border last:border-0 transition-colors"
+                className="flex items-center border-b border-border last:border-0 hover:bg-surface-hover transition-colors"
               >
-                {h.poster_path ? (
-                  <img
-                    src={posterUrl(h.poster_path, "w92") || ""}
-                    alt=""
-                    width={36}
-                    height={54}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-9 h-[54px] object-cover rounded-sm bg-background"
-                  />
-                ) : (
-                  <div className="w-9 h-[54px] rounded-sm bg-background" />
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium truncate">{h.title}</div>
-                  <div className="text-xs text-muted-foreground mono">
-                    {h.media_type === "tv" ? "Show" : "Movie"}
-                    {h.year ? ` · ${h.year}` : ""}
+                <button
+                  onClick={() => openHit(h)}
+                  aria-label={added ? `Open ${h.title}` : `Preview ${h.title}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 min-h-[64px] text-left active:bg-surface-hover"
+                >
+                  {h.poster_path ? (
+                    <img
+                      src={posterUrl(h.poster_path, "w92") || ""}
+                      alt=""
+                      width={36}
+                      height={54}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-9 h-[54px] object-cover rounded-sm bg-background"
+                    />
+                  ) : (
+                    <div className="w-9 h-[54px] rounded-sm bg-background" />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium truncate">{h.title}</div>
+                    <div className="text-xs text-muted-foreground mono">
+                      {h.media_type === "tv" ? "Show" : "Movie"}
+                      {h.year ? ` · ${h.year}` : ""}
+                    </div>
                   </div>
-                </div>
+                </button>
                 {added ? (
-                  <span className="inline-flex items-center gap-1 text-xs text-emerald-400/80 shrink-0">
+                  <span className="inline-flex items-center gap-1 pr-4 text-xs text-emerald-400/80 shrink-0">
                     <Check className="w-4 h-4" /> In library
                   </span>
                 ) : (
-                  <span className="w-9 h-9 grid place-items-center rounded-full bg-primary/15 text-primary shrink-0">
-                    <Plus className="w-4 h-4" />
-                  </span>
+                  <button
+                    onClick={() => add(h)}
+                    aria-label={`Add ${h.title}`}
+                    className="mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-primary active:scale-90 transition"
+                  >
+                    <span className="grid h-9 w-9 place-items-center rounded-full bg-primary/15">
+                      <Plus className="w-4 h-4" />
+                    </span>
+                  </button>
                 )}
-              </button>
+              </div>
             );
           })}
         </div>

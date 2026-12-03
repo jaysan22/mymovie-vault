@@ -13,14 +13,27 @@ export const searchTitlesFn = createServerFn({ method: "GET" })
 // signed-in flows. Does NOT touch the database.
 export const fetchTitleMetadataFn = createServerFn({ method: "POST" })
   .validator((d: { tmdbId: number; mediaType: "movie" | "tv" }) =>
-    z.object({
-      tmdbId: z.number(),
-      mediaType: z.enum(["movie", "tv"]),
-    }).parse(d),
+    z
+      .object({
+        tmdbId: z.number(),
+        mediaType: z.enum(["movie", "tv"]),
+      })
+      .parse(d),
   )
   .handler(async ({ data }) => {
     const { fetchTitleDetails } = await import("./tmdb.server");
     return fetchTitleDetails(data.tmdbId, data.mediaType);
+  });
+
+// Public: TMDB-only details for the preview sheet (tap a poster before adding).
+// GET so the browser and TanStack Query can cache it.
+export const previewTitleFn = createServerFn({ method: "GET" })
+  .validator((d: { tmdbId: number; mediaType: "movie" | "tv" }) =>
+    z.object({ tmdbId: z.number(), mediaType: z.enum(["movie", "tv"]) }).parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { fetchTitleDetails } = await import("./tmdb.server");
+    return fetchTitleDetails(data.tmdbId, data.mediaType, { omdb: false });
   });
 
 // Auth-required: fetch TMDB/OMDb metadata AND save it for the signed-in user in
@@ -75,9 +88,7 @@ export const suggestFn = createServerFn({ method: "POST" })
   .validator((d: { seeds: { tmdbId: number; mediaType: "movie" | "tv" }[] }) =>
     z
       .object({
-        seeds: z
-          .array(z.object({ tmdbId: z.number(), mediaType: z.enum(["movie", "tv"]) }))
-          .max(6),
+        seeds: z.array(z.object({ tmdbId: z.number(), mediaType: z.enum(["movie", "tv"]) })).max(6),
       })
       .parse(d),
   )
@@ -91,3 +102,18 @@ export const trendingFn = createServerFn({ method: "GET" }).handler(async () => 
   const { trendingThisWeek } = await import("./tmdb.server");
   return trendingThisWeek();
 });
+
+// Auth-required: permanently delete the signed-in user's account.
+// 1) Their titles are deleted with their own permissions (RLS).
+// 2) The login itself can only be removed with the admin key, which lives on
+//    the server only (Lovable Cloud secret SUPABASE_SERVICE_ROLE_KEY).
+export const deleteAccountFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { error } = await context.supabase.from("titles").delete().eq("user_id", context.userId);
+    if (error) throw new Error(error.message);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(context.userId);
+    if (delErr) throw new Error(delErr.message);
+    return { ok: true };
+  });

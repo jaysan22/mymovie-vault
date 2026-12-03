@@ -69,6 +69,9 @@ export type TitleImport = {
 export async function fetchTitleDetails(
   tmdbId: number,
   mediaType: "movie" | "tv",
+  // Previews skip OMDb: it has a small daily quota and RT/Metacritic only
+  // matter once a title is actually saved.
+  { omdb = true }: { omdb?: boolean } = {},
 ): Promise<TitleImport> {
   const d = await tmdb(`/${mediaType}/${tmdbId}`, {
     append_to_response: "credits,videos,watch/providers,external_ids",
@@ -106,7 +109,7 @@ export async function fetchTitleDetails(
   let rt: number | null = null;
   let mc: number | null = null;
   let imdbRating: number | null = d.vote_average ? Number(d.vote_average.toFixed(1)) : null;
-  const ok = omdbKey();
+  const ok = omdb ? omdbKey() : "";
   if (ok && imdbId) {
     try {
       const r = await fetch(`${OMDB}/?i=${imdbId}&apikey=${ok}`);

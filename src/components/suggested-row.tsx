@@ -1,26 +1,23 @@
-import { Plus, Sparkles, TrendingUp } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { posterUrl, type DiscoverItem } from "@/lib/titles";
+import { posterUrl, titleKey, type DiscoverItem } from "@/lib/titles";
 import { useSuggestions } from "@/hooks/use-discover";
-import { useQuickAdd } from "@/hooks/use-titles-store";
+import { useQuickAdd, useTitlesQuery } from "@/hooks/use-titles-store";
+import { usePreview } from "@/components/title-preview";
 
 // "Suggested for you": TMDB recommendations based on your library.
-// One tap adds it to the vault (same quick-add + Undo as search).
+// Tap the poster to look at it; tap + to add it straight away.
 export function SuggestedRow() {
   const { items, isPending, usingTrending, error } = useSuggestions();
   const quickAdd = useQuickAdd();
+  const preview = usePreview();
 
   if (error) return null; // suggestions are a bonus; never block the page
 
   return (
     <section className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="inline-flex items-center gap-1.5 text-sm font-medium uppercase tracking-wider text-muted-foreground">
-          {usingTrending ? (
-            <TrendingUp className="w-4 h-4 text-primary" />
-          ) : (
-            <Sparkles className="w-4 h-4 text-primary" />
-          )}
+        <h2 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
           {usingTrending ? "Trending this week" : "Suggested for you"}
         </h2>
         <span className="text-[11px] text-muted-foreground">
@@ -42,6 +39,7 @@ export function SuggestedRow() {
                   key={`${d.media_type}-${d.tmdb_id}`}
                   d={d}
                   onAdd={() => void quickAdd(d)}
+                  onOpen={() => preview({ ...d, rating: d.vote_average })}
                 />
               ))}
       </div>
@@ -49,39 +47,54 @@ export function SuggestedRow() {
   );
 }
 
-function SuggestionCard({ d, onAdd }: { d: DiscoverItem; onAdd: () => void }) {
+function SuggestionCard({
+  d,
+  onAdd,
+  onOpen,
+}: {
+  d: DiscoverItem;
+  onAdd: () => void;
+  onOpen: () => void;
+}) {
+  // Stays visible after adding (with a tick), so the row doesn't jump around.
+  const { data: library = [] } = useTitlesQuery();
+  const added = library.some((t) => titleKey(t) === titleKey(d));
   return (
-    <button
-      onClick={onAdd}
-      title={d.overview ?? d.title}
-      aria-label={`Add ${d.title} to your vault`}
-      className="group w-[112px] sm:w-[128px] shrink-0 snap-start text-left animate-rise"
-    >
-      <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-border bg-surface">
-        {d.poster_path && (
-          <img
-            src={posterUrl(d.poster_path, "w185") || ""}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-          />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-        {d.vote_average ? (
-          <span className="absolute left-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] mono text-white/90 backdrop-blur">
-            ★ {d.vote_average}
-          </span>
-        ) : null}
-        <span className="absolute bottom-1.5 right-1.5 grid h-8 w-8 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform group-active:scale-90">
-          <Plus className="h-4 w-4" />
+    <div className="group relative w-[112px] sm:w-[128px] shrink-0 snap-start animate-rise">
+      <button onClick={onOpen} aria-label={`Preview ${d.title}`} className="block w-full text-left">
+        <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-border bg-surface">
+          {d.poster_path && (
+            <img
+              src={posterUrl(d.poster_path, "w185") || ""}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+          )}
+        </div>
+        <div className="mt-1.5 truncate text-xs">{d.title}</div>
+        <div className="text-[10px] mono text-muted-foreground">
+          {d.year ?? ""}
+          {d.media_type === "tv" ? " · Show" : ""}
+          {d.vote_average ? ` · ★ ${d.vote_average}` : ""}
+        </div>
+      </button>
+      {added ? (
+        <span className="absolute right-1.5 top-[calc(100%-4.5rem)] grid h-8 w-8 place-items-center rounded-full bg-black/70 text-emerald-300 backdrop-blur">
+          <Check className="h-4 w-4" />
         </span>
-      </div>
-      <div className="mt-1.5 truncate text-xs">{d.title}</div>
-      <div className="text-[10px] mono text-muted-foreground">
-        {d.year ?? ""}
-        {d.media_type === "tv" ? " · Show" : ""}
-      </div>
-    </button>
+      ) : (
+        <button
+          onClick={onAdd}
+          aria-label={`Add ${d.title} to your vault`}
+          className="absolute right-1 top-[calc(100%-4.75rem)] grid h-10 w-10 place-items-center rounded-full active:scale-90 transition"
+        >
+          <span className="grid h-8 w-8 place-items-center rounded-full bg-black/70 text-white backdrop-blur border border-white/15">
+            <Plus className="h-4 w-4" />
+          </span>
+        </button>
+      )}
+    </div>
   );
 }
