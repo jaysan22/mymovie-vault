@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { LogOut } from "lucide-react";
+import { UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { AuthDialog } from "@/components/auth-dialog";
+import { AccountDialog } from "@/components/account-dialog";
 import { BottomNav } from "@/components/bottom-nav";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { user, signOut, loading } = useAuth();
+  const { user, loading } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const nav = [
     { to: "/", label: "Dashboard" },
@@ -25,7 +27,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto max-w-[1400px] px-4 sm:px-6 h-14 flex items-center gap-6">
           <Link to="/" className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-sm bg-primary grid place-items-center">
-              <span className="text-primary-foreground text-[10px] font-bold tracking-tighter">MV</span>
+              <span className="text-primary-foreground text-[10px] font-bold tracking-tighter">
+                MV
+              </span>
             </div>
             <span className="font-semibold tracking-tight">MovieVault</span>
           </Link>
@@ -51,20 +55,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="ml-auto flex items-center gap-2">
             {loading ? null : user ? (
-              <>
-                <span className="hidden sm:inline text-xs text-muted-foreground mono truncate max-w-[180px]">
-                  {user.email}
+              <button
+                onClick={() => setAccountOpen(true)}
+                title="Account"
+                aria-label="Account"
+                className="inline-flex items-center justify-center gap-2 text-xs min-w-10 h-10 md:h-auto md:min-w-0 px-2.5 py-1.5 rounded-sm text-muted-foreground hover:text-foreground hover:bg-surface transition-colors"
+              >
+                <span className="hidden sm:inline mono truncate max-w-[180px]">{user.email}</span>
+                <span className="grid place-items-center w-7 h-7 rounded-full bg-primary/15 text-primary text-xs font-semibold uppercase">
+                  {user.email?.[0] ?? <UserRound className="w-3.5 h-3.5" />}
                 </span>
-                <button
-                  onClick={() => signOut()}
-                  title="Sign out"
-                  aria-label="Sign out"
-                  className="inline-flex items-center justify-center gap-1.5 text-xs min-w-10 h-10 md:h-auto md:min-w-0 px-2.5 py-1.5 rounded-sm text-muted-foreground hover:text-foreground hover:bg-surface transition-colors"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Sign out</span>
-                </button>
-              </>
+              </button>
             ) : (
               <button
                 onClick={() => setAuthOpen(true)}
@@ -82,17 +83,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Required by the TMDB and JustWatch terms of use. */}
         <footer className="px-4 py-6 text-center text-[10px] text-muted-foreground/70">
           Movie & show data from{" "}
-          <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="underline">
+          <a
+            href="https://www.themoviedb.org"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
             TMDB
           </a>{" "}
           (not endorsed or certified by TMDB) · Streaming availability from{" "}
-          <a href="https://www.justwatch.com" target="_blank" rel="noreferrer" className="underline">
+          <a
+            href="https://www.justwatch.com"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
             JustWatch
           </a>
         </footer>
       </main>
       <BottomNav />
       <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
+      <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} />
     </div>
   );
 }

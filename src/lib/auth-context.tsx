@@ -14,6 +14,7 @@ type AuthCtx = {
   signInEmail: (email: string, password: string) => Promise<{ error?: string }>;
   signUpEmail: (email: string, password: string) => Promise<{ error?: string; needsConfirm?: boolean }>;
   signInGoogle: () => Promise<{ error?: string }>;
+  setPassword: (password: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
 };
 
@@ -76,6 +77,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
       if (res.error) return { error: res.error instanceof Error ? res.error.message : String(res.error) };
       return {};
+    },
+    // Lets a Google user add a password, so they can also sign in with email + password.
+    async setPassword(password) {
+      const { error } = await supabase.auth.updateUser({ password });
+      return error ? { error: error.message } : {};
     },
     async signOut() {
       await qc.cancelQueries();
