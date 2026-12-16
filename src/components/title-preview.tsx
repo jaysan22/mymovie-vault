@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Check, Loader2, Play, Plus } from "lucide-react";
+import { ArrowUpRight, Check, Loader2, Maximize2, Play, Plus } from "lucide-react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { previewTitleFn } from "@/lib/titles.functions";
@@ -66,7 +66,21 @@ function PreviewBody({ item, onDone }: { item: PreviewItem; onDone: () => void }
   const { data: p, isPending } = usePreviewQuery(item);
   const { data: library = [] } = useTitlesQuery();
   const quickAdd = useQuickAdd();
+  const navigate = useNavigate();
+  const [opening, setOpening] = useState(false);
   const saved = library.find((t) => titleKey(t) === titleKey(item));
+
+  async function openFull() {
+    let id = saved && !saved._pending ? saved.id : null;
+    if (!id) {
+      setOpening(true);
+      id = await quickAdd(item);
+      setOpening(false);
+    }
+    if (!id) return;
+    onDone();
+    navigate({ to: "/title/$id", params: { id } });
+  }
 
   const overview = p?.synopsis ?? item.overview ?? null;
   const genres = p?.genres ?? item.genres ?? [];
@@ -151,24 +165,13 @@ function PreviewBody({ item, onDone }: { item: PreviewItem; onDone: () => void }
         />
       </div>
 
-      {/* Actions */}
+      {/* Actions. "Full page" opens the real title page (rating, notes, who
+          recommended it); a title has to be in your vault to have one. */}
       <div className="sticky bottom-0 flex gap-2 border-t border-white/5 bg-surface/95 px-5 py-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur">
         {saved ? (
-          <>
-            <span className="inline-flex flex-1 items-center gap-1.5 text-sm text-emerald-400/90">
-              <Check className="h-4 w-4" /> In your vault
-            </span>
-            {!saved._pending && (
-              <Link
-                to="/title/$id"
-                params={{ id: saved.id }}
-                onClick={onDone}
-                className="inline-flex h-11 items-center rounded-xl border border-white/10 px-4 text-sm hover:bg-surface-hover"
-              >
-                Open
-              </Link>
-            )}
-          </>
+          <span className="inline-flex flex-1 items-center gap-1.5 text-sm text-emerald-400/90">
+            <Check className="h-4 w-4" /> In your vault
+          </span>
         ) : (
           <button
             onClick={() => {
@@ -180,6 +183,18 @@ function PreviewBody({ item, onDone }: { item: PreviewItem; onDone: () => void }
             <Plus className="h-4 w-4" /> Add to vault
           </button>
         )}
+        <button
+          onClick={() => void openFull()}
+          disabled={opening || !!saved?._pending}
+          className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/10 px-4 text-sm hover:bg-surface-hover disabled:opacity-50"
+        >
+          {opening ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Maximize2 className="h-4 w-4" />
+          )}
+          Full page
+        </button>
       </div>
     </div>
   );

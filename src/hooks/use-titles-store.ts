@@ -213,7 +213,8 @@ export function useQuickAdd() {
   const { mutate: deleteTitle } = useDeleteTitle();
 
   const add = useCallback(
-    async (hit: SearchHit): Promise<void> => {
+    // Resolves to the saved row's id (or null if it failed / was undone).
+    async (hit: SearchHit): Promise<string | null> => {
       const key = listKey(owner);
       const tempId = `pending:${hit.media_type}:${hit.tmdb_id}`;
       qc.setQueryData<TitleListItem[]>(key, (old = []) => [
@@ -242,12 +243,13 @@ export function useQuickAdd() {
         savedId = row.id;
         if (undone) {
           deleteTitle(row.id);
-          return;
+          return null;
         }
         qc.setQueryData<TitleListItem[]>(key, (old = []) => [
           row,
           ...old.filter((t) => t.id !== tempId && t.id !== row.id),
         ]);
+        return row.id;
       } catch (e) {
         console.error(e);
         removeRowFromCache(qc, tempId);
@@ -257,6 +259,7 @@ export function useQuickAdd() {
             action: { label: "Retry", onClick: () => void add(hit) },
           });
         }
+        return null;
       }
     },
     [owner, user, qc, deleteTitle],
