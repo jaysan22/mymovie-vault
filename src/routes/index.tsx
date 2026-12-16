@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
@@ -5,6 +6,8 @@ import { TitleSearch } from "@/components/title-search";
 import { TitleLink } from "@/components/title-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SuggestedRow } from "@/components/suggested-row";
+import { PosterCard } from "@/components/poster-card";
+import { LibrarySummary } from "@/components/library-summary";
 import { cn } from "@/lib/utils";
 import { STATUSES, posterUrl, statusClass, type Status, type TitleListItem } from "@/lib/titles";
 import { useTitlesQuery, useUpdateTitle } from "@/hooks/use-titles-store";
@@ -26,7 +29,13 @@ export const Route = createFileRoute("/")({
 function Dashboard() {
   const { data: titles = [], isPending } = useTitlesQuery();
   const watching = titles.filter((t) => t.status === "Watching" && !t._pending);
-  const recent = titles.slice(0, 8);
+  const recent = titles.slice(0, 16);
+  // A quick add puts the new title first: slide back so you can see it.
+  const recentRow = useRef<HTMLDivElement>(null);
+  const newest = recent[0]?.id;
+  useEffect(() => {
+    recentRow.current?.scrollTo({ left: 0, behavior: "smooth" });
+  }, [newest]);
 
   return (
     <AppShell>
@@ -53,9 +62,12 @@ function Dashboard() {
             </Link>
           </div>
           {isPending ? (
-            <div className="grid grid-cols-3 md:grid-cols-6 lg:grid-cols-8 gap-3">
-              {Array.from({ length: 6 }, (_, i) => (
-                <Skeleton key={i} className="aspect-[2/3]" />
+            <div className="flex gap-2 sm:gap-3 overflow-hidden">
+              {Array.from({ length: 8 }, (_, i) => (
+                <Skeleton
+                  key={i}
+                  className="w-[24vw] max-w-[140px] sm:w-[140px] md:w-[160px] sm:max-w-none aspect-[2/3] shrink-0"
+                />
               ))}
             </div>
           ) : recent.length === 0 ? (
@@ -63,31 +75,21 @@ function Dashboard() {
               Empty. Search a title above to get started.
             </div>
           ) : (
-            <div className="grid grid-cols-3 md:grid-cols-6 lg:grid-cols-8 gap-3">
-              {recent.map((t, i) => (
-                <TitleLink
-                  key={t.id}
-                  title={t}
-                  className={i >= 6 ? "group hidden lg:block" : "group block"}
-                >
-                  <div className="aspect-[2/3] bg-surface rounded-md overflow-hidden border border-border group-hover:border-primary/50 transition-colors">
-                    {t.poster_path ? (
-                      <img
-                        src={posterUrl(t.poster_path, "w342") || ""}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : null}
-                  </div>
-                  <div className="mt-1.5 text-sm truncate">{t.title}</div>
-                  <div className="text-[10px] text-muted-foreground mono">{t.year ?? ""}</div>
-                </TitleLink>
+            // Same poster size and swipe as the rows on Browse.
+            <div
+              ref={recentRow}
+              className="-mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 flex gap-2 sm:gap-3 overflow-x-auto pb-1 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {recent.map((t) => (
+                <div key={t.id} className="snap-start">
+                  <PosterCard title={t} />
+                </div>
               ))}
             </div>
           )}
         </section>
+
+        {titles.length > 0 && <LibrarySummary titles={titles} />}
 
         <SuggestedRow />
       </div>

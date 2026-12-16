@@ -24,12 +24,12 @@ export function SuggestedRow() {
           {usingTrending ? "Add a few to get personal picks" : "Based on what you love"}
         </span>
       </div>
-      <div className="-mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 flex gap-3 overflow-x-auto pb-1 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="-mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 flex gap-2 sm:gap-3 overflow-x-auto pb-1 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {isPending
           ? Array.from({ length: 8 }, (_, i) => (
               <Skeleton
                 key={i}
-                className="w-[112px] sm:w-[128px] aspect-[2/3] shrink-0 rounded-lg"
+                className="w-[24vw] max-w-[140px] sm:w-[140px] md:w-[160px] sm:max-w-none aspect-[2/3] shrink-0 rounded-lg"
               />
             ))
           : items
@@ -60,7 +60,7 @@ function SuggestionCard({
   const { data: library = [] } = useTitlesQuery();
   const added = library.some((t) => titleKey(t) === titleKey(d));
   return (
-    <div className="group relative w-[112px] sm:w-[128px] shrink-0 snap-start animate-rise">
+    <div className="group relative w-[24vw] max-w-[140px] sm:w-[140px] md:w-[160px] sm:max-w-none shrink-0 snap-start animate-rise">
       <button onClick={onOpen} aria-label={`Preview ${d.title}`} className="block w-full text-left">
         <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-border bg-surface">
           {d.poster_path && (
