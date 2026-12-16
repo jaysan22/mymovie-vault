@@ -254,6 +254,9 @@ export function CardFace({ card }: { card: PartyCard }) {
               className="h-6 w-6 rounded-md pointer-events-none"
             />
           ))}
+          {card.added_by && (
+            <span className="text-[11px] text-white/70">{card.added_by.name}&apos;s pick</span>
+          )}
           {card.recommended_by && (
             <span className="text-[11px] text-white/70">Rec&apos;d by {card.recommended_by}</span>
           )}

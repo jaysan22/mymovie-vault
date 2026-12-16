@@ -3,10 +3,13 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import {
   loadHostState,
+  canRemove,
   loadMe,
+  picksLeft,
   saveHostState,
   saveMe,
   type Member,
+  type PartyCard,
   type PartyPhase,
   type PartyState,
   type Vote,
@@ -18,9 +21,11 @@ export type PartyStatus = "connecting" | "live" | "not-found" | "error";
 //   hello  (guest -> host)   "I just arrived, send me the party"
 //   state  (host -> all)     full party state (deck, phase, votes)
 //   vote   (anyone -> all)   { memberId, key, vote }
+//   suggest   (guest -> host)  { member, card }   add a title in the lobby
+//   unsuggest (guest -> host)  { memberId, key }  take your own title back out
+// The host checks every suggest/unsuggest against the rules in party.ts.
 export function useParty(code: string) {
   const [me, setMe] = useState<(Member & { named: boolean }) | null>(null);
-  // Channel callbacks are set up once; this ref lets them see my latest name.
   const [state, setState] = useState<PartyState | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [status, setStatus] = useState<PartyStatus>("connecting");
@@ -65,6 +70,30 @@ export function useParty(code: string) {
     [commit],
   );
 
+  // Host only: change the deck in the lobby and tell everyone.
+  const hostAdd = useCallback(
+    (member: Member, card: PartyCard) => {
+      const s = stateRef.current;
+      if (!s || !isHostRef.current) return;
+      if (picksLeft(s, member.id) <= 0 || s.deck.some((c) => c.key === card.key)) return;
+      const next = { ...s, deck: [...s.deck, { ...card, added_by: member }] };
+      commit(next);
+      broadcast("state", next);
+    },
+    [commit, broadcast],
+  );
+  const hostRemove = useCallback(
+    (memberId: string, key: string) => {
+      const s = stateRef.current;
+      const card = s?.deck.find((c) => c.key === key);
+      if (!s || !card || !isHostRef.current || !canRemove(s, memberId, card)) return;
+      const next = { ...s, deck: s.deck.filter((c) => c.key !== key) };
+      commit(next);
+      broadcast("state", next);
+    },
+    [commit, broadcast],
+  );
+
   // Connect to the party channel.
   useEffect(() => {
     if (!me) return;
@@ -104,6 +133,14 @@ export function useParty(code: string) {
       .on("broadcast", { event: "vote" }, ({ payload }) => {
         const { memberId, key, vote } = payload as { memberId: string; key: string; vote: Vote };
         applyVote(memberId, key, vote);
+      })
+      .on("broadcast", { event: "suggest" }, ({ payload }) => {
+        const { member, card } = payload as { member: Member; card: PartyCard };
+        hostAdd(member, card);
+      })
+      .on("broadcast", { event: "unsuggest" }, ({ payload }) => {
+        const { memberId, key } = payload as { memberId: string; key: string };
+        hostRemove(memberId, key);
       })
       .subscribe((st) => {
         if (st === "SUBSCRIBED") {
@@ -181,6 +218,35 @@ export function useParty(code: string) {
     [commit, broadcast],
   );
 
+  // Add a title to the deck: the host does it directly, guests ask the host.
+  const addCard = useCallback(
+    (card: PartyCard) => {
+      if (!me) return;
+      const member = { id: me.id, name: me.name };
+      if (isHostRef.current) hostAdd(member, card);
+      else broadcast("suggest", { member, card });
+    },
+    [me, hostAdd, broadcast],
+  );
+  const removeCard = useCallback(
+    (key: string) => {
+      if (!me) return;
+      if (isHostRef.current) hostRemove(me.id, key);
+      else broadcast("unsuggest", { memberId: me.id, key });
+    },
+    [me, hostRemove, broadcast],
+  );
+  const setPicksPerGuest = useCallback(
+    (n: number) => {
+      const s = stateRef.current;
+      if (!s || !isHostRef.current) return;
+      const next = { ...s, picksPerGuest: n };
+      commit(next);
+      broadcast("state", next);
+    },
+    [commit, broadcast],
+  );
+
   const host = useMemo(
     () => members.find((m) => m.id === state?.hostId) ?? null,
     [members, state?.hostId],
@@ -196,6 +262,9 @@ export function useParty(code: string) {
     hostOnline: !!host,
     join,
     vote,
+    addCard,
+    removeCard,
+    setPicksPerGuest,
     start: () => setPhase("swiping"),
     finish: () => setPhase("results"),
   };

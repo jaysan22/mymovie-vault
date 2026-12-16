@@ -35,6 +35,8 @@ export type PartyCard = {
   overview: string | null;
   streaming: StreamingProvider[];
   recommended_by: string | null;
+  // Who put it in the deck by hand (search or their vault). Absent for the starting deck.
+  added_by?: Member | null;
 };
 
 export type Member = { id: string; name: string };
@@ -49,7 +51,31 @@ export type PartyState = {
   // votes[memberId][cardKey]
   votes: Record<string, Record<string, Vote>>;
   createdAt: number;
+  // How many titles each guest may add in the lobby (0 = only the host adds).
+  picksPerGuest?: number;
 };
+
+// ---------- Adding titles in the lobby ----------
+
+export const MAX_DECK = 30;
+export const PICK_LIMITS = [0, 1, 2, 3];
+
+export function picksUsed(state: PartyState, memberId: string) {
+  return state.deck.filter((c) => c.added_by?.id === memberId).length;
+}
+
+// Can this person add a title right now? The host always can (until the deck is full).
+export function picksLeft(state: PartyState, memberId: string) {
+  if (state.phase !== "lobby") return 0;
+  const room = MAX_DECK - state.deck.length;
+  if (memberId === state.hostId) return Math.max(0, room);
+  const left = (state.picksPerGuest ?? 0) - picksUsed(state, memberId);
+  return Math.max(0, Math.min(left, room));
+}
+
+export function canRemove(state: PartyState, memberId: string, card: PartyCard) {
+  return state.phase === "lobby" && (memberId === state.hostId || card.added_by?.id === memberId);
+}
 
 // Avatars are initials on a muted colour picked from the member id, so the
 // same person always gets the same colour on every phone.
@@ -171,6 +197,30 @@ export function cardFromDiscover(d: DiscoverItem): PartyCard {
     genres: d.genres,
     rating: d.vote_average,
     overview: d.overview,
+    streaming: [],
+    recommended_by: null,
+  };
+}
+
+// From a search result: no genres or synopsis yet (the Details button fetches them).
+export function cardFromHit(h: {
+  tmdb_id: number;
+  media_type: "movie" | "tv";
+  title: string;
+  year: number | null;
+  poster_path: string | null;
+}): PartyCard {
+  return {
+    key: titleKey(h),
+    tmdb_id: h.tmdb_id,
+    media_type: h.media_type,
+    title: h.title,
+    year: h.year,
+    poster_path: h.poster_path,
+    runtime_minutes: null,
+    genres: [],
+    rating: null,
+    overview: null,
     streaming: [],
     recommended_by: null,
   };

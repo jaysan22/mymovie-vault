@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Copy, Heart, Loader2, Meh, SearchX, Share2, Star, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Heart,
+  LayoutGrid,
+  Loader2,
+  Meh,
+  Plus,
+  SearchX,
+  Share2,
+  Star,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { posterUrl } from "@/lib/titles";
@@ -9,6 +21,7 @@ import {
   lovesFor,
   lovesUsed,
   normalizeCode,
+  picksLeft,
   votedCount,
   type Member,
   type PartyCard,
@@ -18,6 +31,7 @@ import { usePreview } from "@/components/title-preview";
 import { useSettings } from "@/hooks/use-settings";
 import { useParty } from "@/hooks/use-party";
 import { SwipeDeck } from "@/components/party/swipe-deck";
+import { DeckSheet } from "@/components/party/deck-sheet";
 import { MatchOverlay } from "@/components/party/match-overlay";
 import { PartyResults } from "@/components/party/party-results";
 import { Avatar, MemberProgress, PartyBackdrop, gradientText } from "@/components/party/party-ui";
@@ -147,9 +161,12 @@ function PartyRoom() {
         code={code}
         state={state}
         members={p.members}
-        meId={p.me.id}
+        me={p.me}
         isHost={p.isHost}
         onStart={p.start}
+        onAdd={p.addCard}
+        onRemove={p.removeCard}
+        onSetPicks={p.setPicksPerGuest}
       />
     );
   } else if (state.phase === "results" || peek) {
@@ -337,18 +354,34 @@ function Lobby({
   code,
   state,
   members,
-  meId,
+  me,
   isHost,
   onStart,
+  onAdd,
+  onRemove,
+  onSetPicks,
 }: {
   code: string;
   state: PartyState;
   members: Member[];
-  meId: string;
+  me: Member;
   isHost: boolean;
   onStart: () => void;
+  onAdd: (card: PartyCard) => void;
+  onRemove: (key: string) => void;
+  onSetPicks: (n: number) => void;
 }) {
+  const meId = me.id;
   const host = members.find((m) => m.id === state.hostId);
+  const [deckOpen, setDeckOpen] = useState(false);
+  const left = picksLeft(state, meId);
+  const picks = state.picksPerGuest ?? 0;
+  // One button, worded for who you are and what you can do.
+  const deckButton = isHost
+    ? "Browse & add titles"
+    : left > 0
+      ? `Add your picks · ${left} left`
+      : "See the deck";
   const url = typeof window !== "undefined" ? `${window.location.origin}/party/${code}` : "";
 
   async function share() {
@@ -437,7 +470,30 @@ function Lobby({
         <PosterFan cards={state.deck} small />
         <div className="text-xs text-muted-foreground">
           {state.deck.length} titles · {state.deckLabel}
+          {picks > 0 && ` · friends add ${picks} each`}
         </div>
+        <button
+          onClick={() => setDeckOpen(true)}
+          className={cn(
+            "inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm transition active:scale-[0.98]",
+            !isHost && left > 0
+              ? "border-primary/40 bg-primary/10 text-primary"
+              : "border-white/15 bg-surface/70 text-foreground/90 hover:bg-surface-hover",
+          )}
+        >
+          {isHost || left > 0 ? <Plus className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />}
+          {deckButton}
+        </button>
+        <DeckSheet
+          open={deckOpen}
+          onOpenChange={setDeckOpen}
+          state={state}
+          me={me}
+          isHost={isHost}
+          onAdd={onAdd}
+          onRemove={onRemove}
+          onSetPicks={onSetPicks}
+        />
         <ScoringLegend loves={lovesFor(state.deck.length)} />
       </section>
 
