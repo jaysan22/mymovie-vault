@@ -12,7 +12,15 @@ import {
 } from "@/lib/titles";
 import { uid } from "@/lib/utils";
 
-export type Vote = "yes" | "no" | "pass";
+export type Vote = "no" | "maybe" | "yes" | "love";
+
+// ---------- Scoring (shown to players, so keep it simple) ----------
+// A nope counts against a title more than a yes counts for it, so the group
+// doesn't end up watching something one person really doesn't want.
+export const POINTS: Record<Vote, number> = { love: 3, yes: 2, maybe: 1, no: -2 };
+
+// Loves are limited so they mean something: 2 per person (3 for a big deck).
+export const lovesFor = (deckSize: number) => (deckSize > 12 ? 3 : 2);
 
 export type PartyCard = {
   key: string; // "movie-123"
@@ -181,30 +189,41 @@ export function shuffle<T>(arr: T[]): T[] {
 
 export type CardResult = {
   card: PartyCard;
-  yes: string[]; // member ids
+  love: string[]; // member ids
+  yes: string[];
+  maybe: string[];
   no: string[];
-  pass: string[];
-  match: boolean; // every member said yes
+  score: number;
+  match: boolean; // everyone said yes or love
 };
 
 export function tally(state: PartyState, memberIds: string[]): CardResult[] {
   const voters = memberIds.length ? memberIds : Object.keys(state.votes);
   const rows = state.deck.map((card) => {
-    const r: CardResult = { card, yes: [], no: [], pass: [], match: false };
+    const r: CardResult = { card, love: [], yes: [], maybe: [], no: [], score: 0, match: false };
     for (const [memberId, votes] of Object.entries(state.votes)) {
       const v = votes[card.key];
-      if (v) r[v].push(memberId);
+      if (!v || !(v in POINTS)) continue;
+      r[v].push(memberId);
+      r.score += POINTS[v];
     }
-    r.match = voters.length > 1 && voters.every((id) => state.votes[id]?.[card.key] === "yes");
+    r.match =
+      voters.length > 1 &&
+      voters.every((id) => ["yes", "love"].includes(state.votes[id]?.[card.key] ?? ""));
     return r;
   });
+  // Highest score wins; ties go to fewer nopes, then more loves, then rating.
   return rows.sort(
     (a, b) =>
-      Number(b.match) - Number(a.match) ||
-      b.yes.length - a.yes.length ||
+      b.score - a.score ||
       a.no.length - b.no.length ||
+      b.love.length - a.love.length ||
       (b.card.rating ?? 0) - (a.card.rating ?? 0),
   );
+}
+
+export function lovesUsed(state: PartyState, memberId: string) {
+  return Object.values(state.votes[memberId] ?? {}).filter((v) => v === "love").length;
 }
 
 export function votedCount(state: PartyState, memberId: string) {

@@ -21,8 +21,6 @@ export type PartyStatus = "connecting" | "live" | "not-found" | "error";
 export function useParty(code: string) {
   const [me, setMe] = useState<(Member & { named: boolean }) | null>(null);
   // Channel callbacks are set up once; this ref lets them see my latest name.
-  const meRef = useRef(me);
-  meRef.current = me;
   const [state, setState] = useState<PartyState | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [status, setStatus] = useState<PartyStatus>("connecting");
@@ -112,8 +110,7 @@ export function useParty(code: string) {
           subscribedRef.current = true;
           if (isHostRef.current) {
             setStatus("live");
-            const cur = meRef.current ?? me;
-            void channel.track({ id: cur.id, name: cur.name || "Host" });
+            // Presence (your name in the room) is sent by the effect below once you've named yourself.
           } else {
             broadcast("hello", {});
           }
@@ -153,10 +150,16 @@ export function useParty(code: string) {
       saveMe(next);
       setMe(next);
       setJoined(true);
-      void channelRef.current?.track({ id: next.id, name: next.name });
     },
     [me],
   );
+
+  // Show up in the room under your name. Re-sent if the name or connection changes,
+  // so a name typed while the channel was still connecting isn't lost.
+  useEffect(() => {
+    if (!me?.named || !joined || status !== "live" || !subscribedRef.current) return;
+    void channelRef.current?.track({ id: me.id, name: me.name });
+  }, [me?.id, me?.name, me?.named, joined, status]);
 
   const vote = useCallback(
     (key: string, v: Vote) => {

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Copy, Heart, Loader2, Redo2, SearchX, Share2, X } from "lucide-react";
+import { Check, Copy, Heart, Loader2, Meh, SearchX, Share2, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { posterUrl } from "@/lib/titles";
 import {
+  POINTS,
+  lovesFor,
+  lovesUsed,
   normalizeCode,
   votedCount,
   type Member,
@@ -47,20 +50,50 @@ function PartyRoom() {
   const celebrated = useRef(new Set<string>());
   const state = p.state;
 
-  // Fire the match overlay when every person in the room has said yes to a card.
+  // A quick celebration when everyone in the room said yes (or love) to a card.
+  // It doesn't end anything: the deck keeps going and the points decide.
   useEffect(() => {
+    if (state && state.phase !== "swiping") setCelebrate(null); // results replace it
     if (!state || state.phase !== "swiping" || p.members.length < 2) return;
+    // Once you've finished your deck there's nothing to "keep swiping", so skip it.
+    const iAmDone = !!p.me && votedCount(state, p.me.id) >= state.deck.length;
     for (const card of state.deck) {
       if (celebrated.current.has(card.key)) continue;
-      if (p.members.every((m) => state.votes[m.id]?.[card.key] === "yes")) {
+      if (p.members.every((m) => ["yes", "love"].includes(state.votes[m.id]?.[card.key] ?? ""))) {
         celebrated.current.add(card.key);
+        if (iAmDone) continue;
         setCelebrate(card);
         break;
       }
     }
-  }, [state, p.members]);
+  }, [state, p.members, p.me]);
 
   const progress = (id: string) => (state ? votedCount(state, id) : 0);
+
+  // When everyone in the room has finished the deck, the host shows results.
+  const allDone =
+    !!state &&
+    state.phase === "swiping" &&
+    p.members.length > 0 &&
+    p.members.every((m) => votedCount(state, m.id) >= state.deck.length);
+  const finishRef = useRef(p.finish);
+  finishRef.current = p.finish;
+  useEffect(() => {
+    if (allDone && p.isHost) {
+      const t = setTimeout(() => finishRef.current(), 900); // let the last swipe land
+      return () => clearTimeout(t);
+    }
+  }, [allDone, p.isHost]);
+
+  function endEarly() {
+    const left = state ? p.members.filter((m) => votedCount(state, m.id) < state.deck.length) : [];
+    if (
+      left.length &&
+      !confirm(`${left.map((m) => m.name).join(", ")} haven't finished. Show results anyway?`)
+    )
+      return;
+    p.finish();
+  }
 
   let body: React.ReactNode;
   if (!p.me || (!state && p.status === "connecting")) {
@@ -150,7 +183,8 @@ function PartyRoom() {
             <SwipeDeck
               cards={remaining}
               onVote={(card, v) => p.vote(card.key, v)}
-              onTap={preview}
+              lovesLeft={Math.max(0, lovesFor(state.deck.length) - lovesUsed(state, p.me.id))}
+              onDetails={preview}
             />
             <div className="text-center text-xs mono text-muted-foreground">
               {state.deck.length - remaining.length + 1} / {state.deck.length}
@@ -170,10 +204,10 @@ function PartyRoom() {
             <div className="flex flex-wrap justify-center gap-2">
               {p.isHost ? (
                 <button
-                  onClick={p.finish}
+                  onClick={endEarly}
                   className="h-12 rounded-xl bg-primary px-6 font-semibold text-primary-foreground"
                 >
-                  Show results to everyone
+                  {waitingOn.length ? "Show results now" : "Show results"}
                 </button>
               ) : null}
               <button
@@ -204,7 +238,7 @@ function PartyRoom() {
         <div className="flex items-center gap-2">
           {p.isHost && state?.phase === "swiping" && (
             <button
-              onClick={p.finish}
+              onClick={endEarly}
               className="h-8 rounded-full border border-white/15 px-3 text-xs text-muted-foreground hover:text-foreground"
             >
               End
@@ -232,11 +266,6 @@ function PartyRoom() {
           card={celebrate}
           members={p.members}
           onKeepSwiping={() => setCelebrate(null)}
-          onSeeResults={() => {
-            setCelebrate(null);
-            if (p.isHost) p.finish();
-            else setPeek(true);
-          }}
         />
       )}
     </div>
@@ -273,7 +302,7 @@ function JoinGate({
         <p className="mt-2 text-sm text-foreground/75">
           {isHost
             ? "Add your name so friends know it's you."
-            : `${hostName ?? "A friend"} wants help picking what to watch. ${state.deck.length} titles, one match.`}
+            : `${hostName ?? "A friend"} wants help picking what to watch. ${state.deck.length} titles, everyone votes.`}
         </p>
       </div>
       <div className="space-y-3 rounded-3xl border border-white/10 bg-surface/70 p-5 text-left backdrop-blur-xl">
@@ -409,18 +438,7 @@ function Lobby({
         <div className="text-xs text-muted-foreground">
           {state.deck.length} titles · {state.deckLabel}
         </div>
-        <div className="flex justify-center gap-4 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <X className="h-3.5 w-3.5 text-rose-400" /> nope
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Redo2 className="h-3.5 w-3.5 text-sky-300" /> pass
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Heart className="h-3.5 w-3.5 fill-current text-emerald-400" /> yes
-          </span>
-        </div>
-        <p className="text-xs text-muted-foreground">When everyone says yes, it&apos;s a match.</p>
+        <ScoringLegend loves={lovesFor(state.deck.length)} />
       </section>
 
       {isHost ? (
@@ -479,6 +497,41 @@ function Centered({ children, className }: { children: React.ReactNode; classNam
       )}
     >
       {children}
+    </div>
+  );
+}
+
+// How points work, shown in the lobby so the result never feels random.
+function ScoringLegend({ loves }: { loves: number }) {
+  const items = [
+    {
+      icon: Star,
+      label: "Love",
+      pts: POINTS.love,
+      cls: "text-amber-300",
+      fill: true,
+      note: `${loves} each`,
+    },
+    { icon: Heart, label: "Yes", pts: POINTS.yes, cls: "text-emerald-400", fill: true },
+    { icon: Meh, label: "Maybe", pts: POINTS.maybe, cls: "text-sky-300" },
+    { icon: X, label: "Nope", pts: POINTS.no, cls: "text-rose-400" },
+  ];
+  return (
+    <div className="mx-auto max-w-sm rounded-2xl border border-white/10 bg-surface/50 p-4 text-left backdrop-blur">
+      <div className="grid grid-cols-4 gap-2 text-center">
+        {items.map(({ icon: Icon, label, pts, cls, fill, note }) => (
+          <div key={label} className="space-y-0.5">
+            <Icon className={cn("mx-auto h-4 w-4", cls, fill && "fill-current")} />
+            <div className="text-[11px]">{label}</div>
+            <div className="text-xs mono text-muted-foreground">{pts > 0 ? `+${pts}` : pts}</div>
+            {note && <div className="text-[9px] text-muted-foreground/70">{note}</div>}
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
+        Everyone swipes the whole deck. Highest score wins; a nope counts more than a yes, so nobody
+        gets stuck with something they don&apos;t want.
+      </p>
     </div>
   );
 }

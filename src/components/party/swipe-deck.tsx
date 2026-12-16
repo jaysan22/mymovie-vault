@@ -1,24 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Heart, Redo2, X } from "lucide-react";
+import { Heart, Info, Meh, Star, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtRuntime, posterUrl } from "@/lib/titles";
 import type { PartyCard, Vote } from "@/lib/party";
 
-const SWIPE_X = 110; // px sideways to count as yes/no
-const SWIPE_Y = 120; // px up to count as pass
+const SWIPE_X = 110; // px sideways: right = yes, left = nope
+const SWIPE_Y = 120; // px up = love, down = maybe
 const FLY_MS = 260;
 
 type Drag = { x: number; y: number; dragging: boolean };
 
-// Tinder-style card stack. Swipe right = yes, left = nope, up = pass.
+// Card stack. Swipe right = yes, left = nope, up = love (limited), down = maybe.
 export function SwipeDeck({
   cards,
   onVote,
-  onTap,
+  lovesLeft,
+  onDetails,
 }: {
   cards: PartyCard[];
   onVote: (card: PartyCard, v: Vote) => void;
-  onTap?: (card: PartyCard) => void; // a tap (not a drag) on the top card
+  lovesLeft: number;
+  onDetails?: (card: PartyCard) => void;
 }) {
   const [drag, setDrag] = useState<Drag>({ x: 0, y: 0, dragging: false });
   const [flying, setFlying] = useState<Vote | null>(null);
@@ -28,12 +30,16 @@ export function SwipeDeck({
   const commit = useCallback(
     (v: Vote) => {
       if (!top || flying) return;
-      navigator.vibrate?.(12);
+      if (v === "love" && lovesLeft <= 0) {
+        setDrag({ x: 0, y: 0, dragging: false });
+        return;
+      }
+      navigator.vibrate?.(v === "love" ? [15, 40, 15] : 12);
       setFlying(v);
       setDrag((d) => ({
         dragging: false,
         x: v === "yes" ? 700 : v === "no" ? -700 : d.x * 0.3,
-        y: v === "pass" ? -900 : d.y + 60,
+        y: v === "love" ? -900 : v === "maybe" ? 900 : d.y + 60,
       }));
       setTimeout(() => {
         onVote(top, v);
@@ -41,7 +47,7 @@ export function SwipeDeck({
         setDrag({ x: 0, y: 0, dragging: false });
       }, FLY_MS);
     },
-    [top, flying, onVote],
+    [top, flying, onVote, lovesLeft],
   );
 
   // Arrow keys on desktop.
@@ -50,7 +56,8 @@ export function SwipeDeck({
       if (e.target instanceof HTMLInputElement) return;
       if (e.key === "ArrowRight") commit("yes");
       else if (e.key === "ArrowLeft") commit("no");
-      else if (e.key === "ArrowUp") commit("pass");
+      else if (e.key === "ArrowUp") commit("love");
+      else if (e.key === "ArrowDown") commit("maybe");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -69,24 +76,22 @@ export function SwipeDeck({
   function onPointerUp() {
     if (!start.current) return;
     start.current = null;
-    if (Math.abs(drag.x) < 6 && Math.abs(drag.y) < 6 && top && onTap) {
-      setDrag({ x: 0, y: 0, dragging: false });
-      onTap(top);
-      return;
-    }
     if (drag.x > SWIPE_X) commit("yes");
     else if (drag.x < -SWIPE_X) commit("no");
-    else if (drag.y < -SWIPE_Y) commit("pass");
+    else if (drag.y < -SWIPE_Y && lovesLeft > 0) commit("love");
+    else if (drag.y > SWIPE_Y) commit("maybe");
     else setDrag({ x: 0, y: 0, dragging: false }); // snap back
   }
 
   const yesO = clamp(drag.x / SWIPE_X);
   const noO = clamp(-drag.x / SWIPE_X);
-  const passO = clamp(-drag.y / SWIPE_Y) * (1 - Math.max(yesO, noO));
+  const side = Math.max(yesO, noO);
+  const loveO = lovesLeft > 0 ? clamp(-drag.y / SWIPE_Y) * (1 - side) : 0;
+  const maybeO = clamp(drag.y / SWIPE_Y) * (1 - side);
 
   return (
-    <div className="flex flex-col items-center gap-5 select-none">
-      <div className="relative h-[min(62svh,540px)] aspect-[2/3]">
+    <div className="flex flex-col items-center gap-4 select-none">
+      <div className="relative h-[min(56svh,520px)] aspect-[2/3] max-w-full">
         {/* Cards waiting underneath */}
         {cards.slice(1, 3).map((c, i) => (
           <div
@@ -106,7 +111,7 @@ export function SwipeDeck({
           <div
             key={top.key}
             role="group"
-            aria-label={`${top.title}. Swipe right for yes, left for no, up to pass.`}
+            aria-label={`${top.title}. Swipe right for yes, left for nope, up to love, down for maybe.`}
             className="absolute inset-0 z-20 cursor-grab active:cursor-grabbing touch-none animate-pop-in"
             style={{
               transform: `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x / 16}deg)`,
@@ -131,38 +136,61 @@ export function SwipeDeck({
               opacity={noO}
             />
             <Stamp
-              label="PASS"
-              className="left-1/2 bottom-28 -translate-x-1/2 border-sky-300 text-sky-300"
-              opacity={passO}
+              label="LOVE"
+              className="left-1/2 bottom-32 -translate-x-1/2 border-amber-300 text-amber-300"
+              opacity={loveO}
+            />
+            <Stamp
+              label="MAYBE"
+              className="left-1/2 top-16 -translate-x-1/2 border-sky-300 text-sky-300"
+              opacity={maybeO}
             />
           </div>
         )}
       </div>
 
-      <div className="flex items-center gap-5">
-        <RoundButton
+      <div className="flex items-end gap-4">
+        <VoteButton
           label="Nope"
           onClick={() => commit("no")}
-          className="h-16 w-16 text-rose-400 hover:bg-rose-500/10 hover:border-rose-400/60"
+          className="text-rose-400 hover:border-rose-400/60"
         >
-          <X className="h-7 w-7" strokeWidth={2.5} />
-        </RoundButton>
-        <RoundButton
-          label="Pass"
-          onClick={() => commit("pass")}
-          className="h-12 w-12 text-sky-300 hover:bg-sky-400/10 hover:border-sky-300/60"
+          <X className="h-6 w-6" strokeWidth={2.5} />
+        </VoteButton>
+        <VoteButton
+          label="Maybe"
+          small
+          onClick={() => commit("maybe")}
+          className="text-sky-300 hover:border-sky-300/60"
         >
-          <Redo2 className="h-5 w-5" />
-        </RoundButton>
-        <RoundButton
+          <Meh className="h-5 w-5" />
+        </VoteButton>
+        <VoteButton
           label="Yes"
           onClick={() => commit("yes")}
-          className="h-16 w-16 text-emerald-400 hover:bg-emerald-500/10 hover:border-emerald-400/60"
+          className="text-emerald-400 hover:border-emerald-400/60"
         >
-          <Heart className="h-7 w-7 fill-current" />
-        </RoundButton>
+          <Heart className="h-6 w-6 fill-current" />
+        </VoteButton>
+        <VoteButton
+          label="Love"
+          small
+          badge={lovesLeft}
+          disabled={lovesLeft <= 0}
+          onClick={() => commit("love")}
+          className="text-amber-300 hover:border-amber-300/60"
+        >
+          <Star className="h-5 w-5 fill-current" />
+        </VoteButton>
       </div>
-      <p className="hidden md:block text-[11px] text-muted-foreground">Tip: use ← ↑ → keys</p>
+      {onDetails && top && (
+        <button
+          onClick={() => onDetails(top)}
+          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <Info className="h-3.5 w-3.5" /> Details
+        </button>
+      )}
     </div>
   );
 }
@@ -257,28 +285,44 @@ function Stamp({
   );
 }
 
-function RoundButton({
+function VoteButton({
   label,
   onClick,
   className,
+  small,
+  badge,
+  disabled,
   children,
 }: {
   label: string;
   onClick: () => void;
   className?: string;
+  small?: boolean;
+  badge?: number;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <button
-      aria-label={label}
-      onClick={onClick}
-      className={cn(
-        "grid place-items-center rounded-full border border-white/12 bg-surface/80 shadow-lg backdrop-blur transition active:scale-90",
-        className,
-      )}
-    >
-      {children}
-    </button>
+    <div className="flex flex-col items-center gap-1">
+      <button
+        aria-label={label}
+        onClick={onClick}
+        disabled={disabled}
+        className={cn(
+          "relative grid place-items-center rounded-full border border-white/12 bg-surface/80 shadow-lg backdrop-blur transition active:scale-90 disabled:opacity-30",
+          small ? "h-12 w-12" : "h-16 w-16",
+          className,
+        )}
+      >
+        {children}
+        {badge !== undefined && (
+          <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-amber-300 px-1 text-[10px] font-semibold text-black mono">
+            {badge}
+          </span>
+        )}
+      </button>
+      <span className="text-[10px] text-muted-foreground">{label}</span>
+    </div>
   );
 }
 

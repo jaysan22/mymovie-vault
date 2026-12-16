@@ -9,12 +9,10 @@ export function MatchOverlay({
   card,
   members,
   onKeepSwiping,
-  onSeeResults,
 }: {
   card: PartyCard;
   members: Member[];
   onKeepSwiping: () => void;
-  onSeeResults: () => void;
 }) {
   useEffect(() => {
     navigator.vibrate?.([30, 60, 30]);
@@ -45,7 +43,9 @@ export function MatchOverlay({
       </div>
       <div className="text-center animate-rise [animation-delay:200ms]">
         <div className="text-xl font-semibold">{card.title}</div>
-        <div className="mt-1 text-sm text-white/70">Everyone said yes</div>
+        <div className="mt-1 text-sm text-white/70">
+          Everyone said yes. It's a strong contender.
+        </div>
         <div className="mt-3 flex justify-center -space-x-2">
           {members.map((m) => (
             <Avatar key={m.id} member={m} className="border-2 border-black" />
@@ -54,14 +54,8 @@ export function MatchOverlay({
       </div>
       <div className="flex w-full max-w-xs flex-col gap-2 animate-rise [animation-delay:280ms]">
         <button
-          onClick={onSeeResults}
-          className="h-12 rounded-xl bg-primary font-semibold text-primary-foreground shadow-[0_10px_40px_-10px_var(--color-primary)] active:scale-[0.98]"
-        >
-          Let&apos;s watch this
-        </button>
-        <button
           onClick={onKeepSwiping}
-          className="h-12 rounded-xl border border-white/15 text-sm text-white/85 active:scale-[0.98]"
+          className="h-12 rounded-xl bg-primary font-semibold text-primary-foreground shadow-[0_10px_40px_-10px_var(--color-primary)] active:scale-[0.98]"
         >
           Keep swiping
         </button>
