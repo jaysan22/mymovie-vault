@@ -50,6 +50,9 @@ function Dashboard() {
           <TitleSearch />
         </section>
 
+        {/* Phones: the summary sits right under search. Desktop keeps it between the rows. */}
+        {titles.length > 0 && <LibrarySummary titles={titles} className="md:hidden" />}
+
         {watching.length > 0 && <CurrentlyWatching rows={watching} />}
 
         <section className="space-y-3">
@@ -89,7 +92,7 @@ function Dashboard() {
           )}
         </section>
 
-        {titles.length > 0 && <LibrarySummary titles={titles} />}
+        {titles.length > 0 && <LibrarySummary titles={titles} className="hidden md:grid" />}
 
         <SuggestedRow />
       </div>
