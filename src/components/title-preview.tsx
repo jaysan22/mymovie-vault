@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Check, Loader2, Maximize2, Play, Plus } from "lucide-react";
+import { ArrowUpRight, Check, ChevronUp, Loader2, Maximize2, Play, Plus } from "lucide-react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { previewTitleFn } from "@/lib/titles.functions";
@@ -43,44 +43,63 @@ export function usePreviewQuery(item: Pick<SearchHit, "tmdb_id" | "media_type"> 
 const PreviewCtx = createContext<(item: PreviewItem) => void>(() => {});
 export const usePreview = () => useContext(PreviewCtx);
 
+// The sheet opens part-way (poster, title, synopsis, one button). Pull it up
+// for the rest: trailer, where to watch, cast. Opening it never changes your vault.
+const SNAPS = [0.62, 1];
+
 export function PreviewProvider({ children }: { children: React.ReactNode }) {
   const [item, setItem] = useState<PreviewItem | null>(null);
   const [open, setOpen] = useState(false);
+  const [snap, setSnap] = useState<number | string | null>(SNAPS[0]);
   const show = useCallback((i: PreviewItem) => {
     setItem(i);
+    setSnap(SNAPS[0]);
     setOpen(true);
   }, []);
+  const expanded = snap === 1;
   return (
     <PreviewCtx.Provider value={show}>
       {children}
-      <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerContent className="mx-auto max-h-[92svh] max-w-lg border-white/10 bg-surface">
-          {item && <PreviewBody item={item} onDone={() => setOpen(false)} />}
+      <Drawer
+        open={open}
+        onOpenChange={setOpen}
+        snapPoints={SNAPS}
+        activeSnapPoint={snap}
+        setActiveSnapPoint={setSnap}
+        fadeFromIndex={0}
+      >
+        <DrawerContent className="mx-auto h-[96svh] max-w-lg border-white/10 bg-surface">
+          {item && (
+            <PreviewBody
+              key={`${item.media_type}-${item.tmdb_id}`}
+              item={item}
+              expanded={expanded}
+              onExpand={() => setSnap(1)}
+              onDone={() => setOpen(false)}
+            />
+          )}
         </DrawerContent>
       </Drawer>
     </PreviewCtx.Provider>
   );
 }
 
-function PreviewBody({ item, onDone }: { item: PreviewItem; onDone: () => void }) {
+function PreviewBody({
+  item,
+  expanded,
+  onExpand,
+  onDone,
+}: {
+  item: PreviewItem;
+  expanded: boolean;
+  onExpand: () => void;
+  onDone: () => void;
+}) {
   const { data: p, isPending } = usePreviewQuery(item);
   const { data: library = [] } = useTitlesQuery();
   const quickAdd = useQuickAdd();
   const navigate = useNavigate();
-  const [opening, setOpening] = useState(false);
   const saved = library.find((t) => titleKey(t) === titleKey(item));
-
-  async function openFull() {
-    let id = saved && !saved._pending ? saved.id : null;
-    if (!id) {
-      setOpening(true);
-      id = await quickAdd(item);
-      setOpening(false);
-    }
-    if (!id) return;
-    onDone();
-    navigate({ to: "/title/$id", params: { id } });
-  }
 
   const overview = p?.synopsis ?? item.overview ?? null;
   const genres = p?.genres ?? item.genres ?? [];
@@ -94,9 +113,10 @@ function PreviewBody({ item, onDone }: { item: PreviewItem; onDone: () => void }
     .join("  ·  ");
 
   return (
-    <div className="overflow-y-auto">
+    // Only scrolls once pulled all the way up; before that, dragging moves the sheet.
+    <div className={cn("min-h-0 flex-1 pb-8", expanded ? "overflow-y-auto" : "overflow-hidden")}>
       {/* Backdrop + poster */}
-      <div className="relative h-40 overflow-hidden rounded-t-[10px] bg-background">
+      <div className="relative h-36 overflow-hidden bg-background">
         {p?.backdrop_path && (
           <img
             src={posterUrl(p.backdrop_path, "w780") || ""}
@@ -127,76 +147,138 @@ function PreviewBody({ item, onDone }: { item: PreviewItem; onDone: () => void }
         </div>
       </div>
 
-      <div className="space-y-5 px-5 pb-4 pt-4">
+      <div className="space-y-4 px-5 pt-4">
+        {/* One clear action, up top so it's visible before you pull the sheet up. */}
+        <div className="flex items-center gap-2">
+          {saved ? (
+            <>
+              <span className="inline-flex flex-1 items-center gap-1.5 text-sm text-emerald-400/90">
+                <Check className="h-4 w-4" /> In your vault
+              </span>
+              <button
+                onClick={() => {
+                  if (saved._pending) return;
+                  onDone();
+                  navigate({ to: "/title/$id", params: { id: saved.id } });
+                }}
+                disabled={!!saved._pending}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/10 px-4 text-sm hover:bg-surface-hover disabled:opacity-50"
+              >
+                <Maximize2 className="h-4 w-4" /> Open full page
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => void quickAdd(item)}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground active:scale-[0.98] transition"
+            >
+              <Plus className="h-4 w-4" /> Add to vault
+            </button>
+          )}
+        </div>
+
         {genres.length > 0 && (
           <div className="text-xs text-muted-foreground">{genres.slice(0, 4).join(" · ")}</div>
         )}
         {overview ? (
-          <p className="text-sm leading-relaxed text-foreground/85">{overview}</p>
+          <p
+            className={cn(
+              "text-sm leading-relaxed text-foreground/85",
+              !expanded && "line-clamp-4",
+            )}
+          >
+            {overview}
+          </p>
         ) : isPending ? (
           <div className="h-16 animate-pulse rounded-md bg-background/60" />
         ) : null}
 
-        {p && (p.director || p.cast.length > 0) && (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-            {p.director && (
-              <>
-                <dt className="text-muted-foreground">
-                  {item.media_type === "tv" ? "Created by" : "Director"}
-                </dt>
-                <dd>{p.director}</dd>
-              </>
-            )}
-            {p.cast.length > 0 && (
-              <>
-                <dt className="text-muted-foreground">Cast</dt>
-                <dd className="text-foreground/85">{p.cast.slice(0, 4).join(", ")}</dd>
-              </>
-            )}
-          </dl>
-        )}
-
-        <WatchOptions
-          title={item.title}
-          year={item.year}
-          streaming={p?.streaming}
-          loading={isPending}
-          trailerKey={p?.trailer_key}
-        />
-      </div>
-
-      {/* Actions. "Full page" opens the real title page (rating, notes, who
-          recommended it); a title has to be in your vault to have one. */}
-      <div className="sticky bottom-0 flex gap-2 border-t border-white/5 bg-surface/95 px-5 py-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur">
-        {saved ? (
-          <span className="inline-flex flex-1 items-center gap-1.5 text-sm text-emerald-400/90">
-            <Check className="h-4 w-4" /> In your vault
-          </span>
-        ) : (
+        {!expanded && (
           <button
-            onClick={() => {
-              void quickAdd(item);
-              onDone();
-            }}
-            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground active:scale-[0.98] transition"
+            onClick={onExpand}
+            className="flex w-full items-center justify-center gap-1.5 pt-1 text-xs text-muted-foreground hover:text-foreground"
           >
-            <Plus className="h-4 w-4" /> Add to vault
+            <ChevronUp className="h-3.5 w-3.5" /> Trailer, where to watch and cast
           </button>
         )}
-        <button
-          onClick={() => void openFull()}
-          disabled={opening || !!saved?._pending}
-          className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/10 px-4 text-sm hover:bg-surface-hover disabled:opacity-50"
-        >
-          {opening ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Maximize2 className="h-4 w-4" />
-          )}
-          Full page
-        </button>
+
+        {expanded && (
+          <div className="space-y-6 pt-2 animate-rise">
+            {p?.trailer_key ? (
+              <Trailer videoKey={p.trailer_key} />
+            ) : isPending ? (
+              <div className="aspect-video animate-pulse rounded-xl bg-background/60" />
+            ) : null}
+
+            <WatchOptions
+              title={item.title}
+              year={item.year}
+              streaming={p?.streaming}
+              loading={isPending}
+            />
+
+            {p && (p.director || p.cast.length > 0) && (
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+                {p.director && (
+                  <>
+                    <dt className="text-muted-foreground">
+                      {item.media_type === "tv" ? "Created by" : "Director"}
+                    </dt>
+                    <dd>{p.director}</dd>
+                  </>
+                )}
+                {p.cast.length > 0 && (
+                  <>
+                    <dt className="text-muted-foreground">Cast</dt>
+                    <dd className="text-foreground/85">{p.cast.slice(0, 6).join(", ")}</dd>
+                  </>
+                )}
+              </dl>
+            )}
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+// The trailer plays right in the sheet. Until you tap, it's just a picture,
+// so YouTube isn't loaded for every title you look at.
+function Trailer({ videoKey }: { videoKey: string }) {
+  const [playing, setPlaying] = useState(false);
+  return (
+    <section className="space-y-2">
+      <h3 className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Trailer</h3>
+      <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10 bg-black">
+        {playing ? (
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${videoKey}?autoplay=1&playsinline=1&rel=0`}
+            title="Trailer"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            className="absolute inset-0 h-full w-full"
+          />
+        ) : (
+          <button
+            onClick={() => setPlaying(true)}
+            aria-label="Play trailer"
+            className="group absolute inset-0"
+          >
+            <img
+              src={`https://i.ytimg.com/vi/${videoKey}/hqdefault.jpg`}
+              alt=""
+              loading="lazy"
+              className="h-full w-full object-cover opacity-80 transition group-hover:opacity-100"
+            />
+            <span className="absolute inset-0 grid place-items-center">
+              <span className="grid h-14 w-14 place-items-center rounded-full bg-black/60 backdrop-blur">
+                <Play className="ml-0.5 h-6 w-6 fill-white text-white" />
+              </span>
+            </span>
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
