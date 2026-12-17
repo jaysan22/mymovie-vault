@@ -32,7 +32,6 @@ import { useSettings } from "@/hooks/use-settings";
 import { useParty } from "@/hooks/use-party";
 import { SwipeDeck } from "@/components/party/swipe-deck";
 import { DeckSheet } from "@/components/party/deck-sheet";
-import { MatchOverlay } from "@/components/party/match-overlay";
 import { PartyResults } from "@/components/party/party-results";
 import { Avatar, MemberProgress, PartyBackdrop, gradientText } from "@/components/party/party-ui";
 
@@ -59,28 +58,7 @@ function PartyRoom() {
   const p = useParty(code);
   const preview = usePreview();
   const { displayName } = useSettings();
-  const [celebrate, setCelebrate] = useState<PartyCard | null>(null);
-  const [peek, setPeek] = useState(false);
-  const celebrated = useRef(new Set<string>());
   const state = p.state;
-
-  // A quick celebration when everyone in the room said yes (or love) to a card.
-  // It doesn't end anything: the deck keeps going and the points decide.
-  useEffect(() => {
-    if (state && state.phase !== "swiping") setCelebrate(null); // results replace it
-    if (!state || state.phase !== "swiping" || p.members.length < 2) return;
-    // Once you've finished your deck there's nothing to "keep swiping", so skip it.
-    const iAmDone = !!p.me && votedCount(state, p.me.id) >= state.deck.length;
-    for (const card of state.deck) {
-      if (celebrated.current.has(card.key)) continue;
-      if (p.members.every((m) => ["yes", "love"].includes(state.votes[m.id]?.[card.key] ?? ""))) {
-        celebrated.current.add(card.key);
-        if (iAmDone) continue;
-        setCelebrate(card);
-        break;
-      }
-    }
-  }, [state, p.members, p.me]);
 
   const progress = (id: string) => (state ? votedCount(state, id) : 0);
 
@@ -169,20 +147,9 @@ function PartyRoom() {
         onSetPicks={p.setPicksPerGuest}
       />
     );
-  } else if (state.phase === "results" || peek) {
-    body = (
-      <>
-        {peek && state.phase !== "results" && (
-          <button
-            onClick={() => setPeek(false)}
-            className="mx-auto mb-4 block text-xs text-muted-foreground underline"
-          >
-            Back to swiping
-          </button>
-        )}
-        <PartyResults state={state} members={p.members} isHost={p.isHost} />
-      </>
-    );
+  } else if (state.phase === "results") {
+    // Matches and scores are only revealed here, once everyone is done.
+    body = <PartyResults state={state} members={p.members} isHost={p.isHost} />;
   } else {
     const mine = state.votes[p.me.id] ?? {};
     const remaining = state.deck.filter((c) => !mine[c.key]);
@@ -218,22 +185,14 @@ function PartyRoom() {
                 ? `Waiting for ${waitingOn.map((m) => m.name).join(", ")}…`
                 : "Everyone's finished."}
             </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              {p.isHost ? (
-                <button
-                  onClick={endEarly}
-                  className="h-12 rounded-xl bg-primary px-6 font-semibold text-primary-foreground"
-                >
-                  {waitingOn.length ? "Show results now" : "Show results"}
-                </button>
-              ) : null}
+            {p.isHost && (
               <button
-                onClick={() => setPeek(true)}
-                className="h-12 rounded-xl border border-white/15 px-5 text-sm"
+                onClick={endEarly}
+                className="h-12 rounded-xl bg-primary px-6 font-semibold text-primary-foreground"
               >
-                Peek at results
+                {waitingOn.length ? "Show results now" : "Show results"}
               </button>
-            </div>
+            )}
           </Centered>
         )}
       </div>
@@ -277,14 +236,6 @@ function PartyRoom() {
       <main className="mx-auto max-w-xl px-4 py-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
         {body}
       </main>
-
-      {celebrate && (
-        <MatchOverlay
-          card={celebrate}
-          members={p.members}
-          onKeepSwiping={() => setCelebrate(null)}
-        />
-      )}
     </div>
   );
 }
