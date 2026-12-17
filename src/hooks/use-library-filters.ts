@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { streamingOf, type Status, type TitleListItem } from "@/lib/titles";
 
 export type SortKey =
@@ -22,17 +22,31 @@ function uniqueSorted(values: Iterable<string>) {
   return Array.from(new Set(values)).sort();
 }
 
+// Filters are remembered for this visit (in memory, not storage), so opening a
+// title and coming back keeps them. A full reload starts fresh.
+const remembered: Record<string, unknown> = {};
+function useRemembered<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
+  const [value, setValue] = useState<T>(key in remembered ? (remembered[key] as T) : initial);
+  const set: Dispatch<SetStateAction<T>> = (next) =>
+    setValue((prev) => {
+      const v = typeof next === "function" ? (next as (p: T) => T)(prev) : next;
+      remembered[key] = v;
+      return v;
+    });
+  return [value, set];
+}
+
 // Filter + sort state for the library. Shared by the desktop table and the
 // mobile card list so both behave the same.
 export function useLibraryFilters(titles: TitleListItem[]) {
-  const [sortKey, setSortKey] = useState<SortKey>("created_at");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [type, setType] = useState<"all" | "movie" | "tv">("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | Status>("all");
-  const [provider, setProvider] = useState<string | null>(null);
-  const [genre, setGenre] = useState<string | null>(null);
-  const [recommender, setRecommender] = useState<string | null>(null);
-  const [shortOnly, setShortOnly] = useState(false);
+  const [sortKey, setSortKey] = useRemembered<SortKey>("sortKey", "created_at");
+  const [sortDir, setSortDir] = useRemembered<"asc" | "desc">("sortDir", "desc");
+  const [type, setType] = useRemembered<"all" | "movie" | "tv">("type", "all");
+  const [statusFilter, setStatusFilter] = useRemembered<"all" | Status>("statusFilter", "all");
+  const [provider, setProvider] = useRemembered<string | null>("provider", null);
+  const [genre, setGenre] = useRemembered<string | null>("genre", null);
+  const [recommender, setRecommender] = useRemembered<string | null>("recommender", null);
+  const [shortOnly, setShortOnly] = useRemembered("shortOnly", false);
 
   const providers = useMemo(
     () => uniqueSorted(titles.flatMap((t) => streamingOf(t).map((p) => p.provider))),
