@@ -11,7 +11,6 @@ import {
   Dices,
   Ghost,
   Heart,
-  Info,
   Laugh,
   Mountain,
   Orbit,
@@ -19,7 +18,8 @@ import {
   Plus,
   RotateCcw,
   SlidersHorizontal,
-  Tv,
+  ThumbsDown,
+  ThumbsUp,
   Users,
   Zap,
   type LucideIcon,
@@ -37,6 +37,7 @@ import { MOODS, TIMES, fitsMood, weightedOrder, type MoodId, type TimeId } from 
 import { useQuickAdd, useTitlesQuery, useUpdateTitle } from "@/hooks/use-titles-store";
 import { useSuggestions } from "@/hooks/use-discover";
 import { useSettings } from "@/hooks/use-settings";
+import { setTaste, tasteScore, useTaste, verdictOf } from "@/lib/taste";
 
 export const Route = createFileRoute("/tonight")({
   head: () => ({
@@ -180,6 +181,7 @@ function Tonight() {
   const quickAdd = useQuickAdd();
   const preview = usePreview();
   const { services: myServices } = useSettings();
+  const taste = useTaste();
   const [a, setA] = useState<Answers>(DEFAULTS);
   const [phase, setPhase] = useState<"ask" | "shuffle" | "deck">("ask");
   const [deck, setDeck] = useState<DeckItem[]>([]);
@@ -205,6 +207,14 @@ function Tonight() {
 
   // Candidates for the current answers (cheap, so the count updates as you answer).
   const pools = useMemo(() => {
+    // "Less like this" titles stay out; genres you liked or disliked nudge the order.
+    const nope = new Set(taste.disliked.map((t) => t.key));
+    const byTaste = <T extends { card: PartyCard }>(list: T[]) =>
+      list
+        .filter((i) => !nope.has(i.card.key))
+        .map((i, n) => ({ i, n, s: tasteScore(i.card.genres, taste) }))
+        .sort((x, y) => y.s - x.s || x.n - y.n)
+        .map((x) => x.i);
     const onMine = (c: PartyCard) => servicesFor(c.streaming).some((s) => myServices.includes(s));
     const vault = weightedOrder(watchlist)
       .map((t) => ({ card: cardFromTitle(t), titleId: t.id }))
@@ -214,14 +224,15 @@ function Tonight() {
       ...vault.filter((i) => onMine(i.card)),
       ...vault.filter((i) => !onMine(i.card)),
     ];
-    const fresh = suggestions.items
-      .filter((d) => !inVault.has(titleKey(d)))
-      .map((d) => ({ card: cardFromDiscover(d) }))
-      .filter((i) => fits(i.card, a, false, myServices))
-      .slice(0, 25);
-    return { vault: sorted, fresh };
+    const fresh = byTaste(
+      suggestions.items
+        .filter((d) => !inVault.has(titleKey(d)))
+        .map((d) => ({ card: cardFromDiscover(d) }))
+        .filter((i) => fits(i.card, a, false, myServices)),
+    ).slice(0, 25);
+    return { vault: byTaste(sorted), fresh };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watchlist, suggestions.items, a, myServices.join()]);
+  }, [watchlist, suggestions.items, a, myServices.join(), taste]);
 
   function buildDeck(): DeckItem[] {
     if (a.source === "vault") return pools.vault;
@@ -477,22 +488,8 @@ function Tonight() {
                     </button>
                   );
                 }}
-                renderLinks={(item) => (
-                  <>
-                    <button
-                      onClick={() => preview(item.card)}
-                      className="inline-flex h-9 items-center gap-1.5 hover:text-foreground"
-                    >
-                      <Info className="w-3.5 h-3.5" /> Details
-                    </button>
-                    <button
-                      onClick={() => setWatchFor(item.card)}
-                      className="inline-flex h-9 items-center gap-1.5 hover:text-foreground"
-                    >
-                      <Tv className="w-3.5 h-3.5" /> Where to watch
-                    </button>
-                  </>
-                )}
+                onTap={(item) => preview(item.card)}
+                renderLinks={(item, next) => <TasteButtons card={item.card} onLess={next} />}
               />
             </div>
           )}
@@ -638,6 +635,7 @@ function SoloDeck({
   index,
   onIndex,
   onRestart,
+  onTap,
   renderActions,
   renderLinks,
 }: {
@@ -645,13 +643,14 @@ function SoloDeck({
   index: number;
   onIndex: (i: number) => void;
   onRestart: () => void;
+  onTap: (item: DeckItem) => void;
   renderActions: (item: DeckItem) => React.ReactNode;
-  renderLinks: (item: DeckItem) => React.ReactNode;
+  renderLinks: (item: DeckItem, next: () => void) => React.ReactNode;
 }) {
   const [dx, setDx] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [flying, setFlying] = useState(false);
-  const start = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number; t: number; moved: number } | null>(null);
   const done = index >= items.length;
 
   const go = useCallback(
@@ -687,19 +686,28 @@ function SoloDeck({
   function onPointerDown(e: React.PointerEvent) {
     if (flying) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    start.current = e.clientX;
+    start.current = { x: e.clientX, y: e.clientY, t: Date.now(), moved: 0 };
     setDragging(true);
   }
   function onPointerMove(e: React.PointerEvent) {
-    if (start.current == null) return;
-    let x = e.clientX - start.current;
+    const st = start.current;
+    if (st == null) return;
+    st.moved = Math.max(st.moved, Math.hypot(e.clientX - st.x, e.clientY - st.y));
+    let x = e.clientX - st.x;
     if (x > 0 && index === 0) x *= 0.25; // nothing before the first pick: resist
     setDx(x);
   }
   function onPointerUp() {
-    if (start.current == null) return;
+    const st = start.current;
+    if (st == null) return;
     start.current = null;
     setDragging(false);
+    // A real tap (barely moved, quick) opens details; anything else is a swipe.
+    if (st.moved < 8 && Date.now() - st.t < 400) {
+      setDx(0);
+      onTap(items[index]);
+      return;
+    }
     if (dx < -SWIPE_X) go(1);
     else if (dx > SWIPE_X && index > 0) go(-1);
     else setDx(0); // snap back
@@ -742,7 +750,7 @@ function SoloDeck({
         <div
           key={item.card.key}
           role="group"
-          aria-label={`${item.card.title}. Swipe left for the next pick, right to go back.`}
+          aria-label={`${item.card.title}. Tap for details. Swipe left for the next pick, right to go back.`}
           className="absolute inset-0 z-10 cursor-grab active:cursor-grabbing touch-pan-y"
           style={{
             transform: `translateX(${dx}px) rotate(${dx / 24}deg)`,
@@ -753,10 +761,7 @@ function SoloDeck({
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
-          {/* The entry animation lives on a wrapper so it can't override the drag transform. */}
-          <div className="absolute inset-0 animate-pop-in">
-            <CardFace card={item.card} />
-          </div>
+          <CardFace card={item.card} />
           <span
             className={cn(
               "pointer-events-none absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] backdrop-blur",
@@ -782,14 +787,56 @@ function SoloDeck({
         </IconButton>
       </div>
       <div className="flex items-center gap-5 text-xs text-muted-foreground">
-        {renderLinks(item)}
+        {renderLinks(item, () => go(1))}
       </div>
       <div className="text-[11px] text-muted-foreground/70">
         {index === 0
-          ? "Not feeling it? Swipe left for the next best."
+          ? "Tap the poster for details. Swipe left for the next best."
           : `Pick ${index + 1} of ${items.length}`}
       </div>
     </div>
+  );
+}
+
+// Quiet feedback for recommendations. "Less like this" also moves you on.
+function TasteButtons({ card, onLess }: { card: PartyCard; onLess: () => void }) {
+  const taste = useTaste();
+  const v = verdictOf(taste, card.key);
+  const base =
+    "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs transition active:scale-95";
+  return (
+    <>
+      <button
+        onClick={() => {
+          setTaste(card, v === "dislike" ? null : "dislike");
+          if (v !== "dislike") {
+            toast("Fewer like this", {
+              action: { label: "Undo", onClick: () => setTaste(card, null) },
+            });
+            onLess();
+          }
+        }}
+        aria-pressed={v === "dislike"}
+        className={cn(
+          base,
+          v === "dislike" ? "bg-rose-400/10 text-rose-300" : "hover:text-foreground",
+        )}
+      >
+        <ThumbsDown className="h-3.5 w-3.5" /> Less like this
+      </button>
+      <button
+        onClick={() => {
+          setTaste(card, v === "like" ? null : "like");
+        }}
+        aria-pressed={v === "like"}
+        className={cn(
+          base,
+          v === "like" ? "bg-emerald-400/10 text-emerald-300" : "hover:text-foreground",
+        )}
+      >
+        <ThumbsUp className={cn("h-3.5 w-3.5", v === "like" && "fill-current")} /> More like this
+      </button>
+    </>
   );
 }
 

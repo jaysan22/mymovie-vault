@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { suggestFn, trendingFn } from "@/lib/titles.functions";
 import { titleKey, type DiscoverItem, type TitleListItem } from "@/lib/titles";
 import { useTitlesQuery } from "@/hooks/use-titles-store";
+import { useTaste } from "@/lib/taste";
 
 const HOUR = 60 * 60_000;
 
@@ -38,7 +39,17 @@ export function useTrending() {
 // Falls back to trending when the library is empty.
 export function useSuggestions() {
   const { data: library = [], isPending: libPending } = useTitlesQuery();
-  const seeds = useMemo(() => pickSeeds(library), [library]);
+  const taste = useTaste();
+  // Up to 2 titles you said "More like this" to, then the best of your library (6 max).
+  const seeds = useMemo(() => {
+    const liked = taste.liked
+      .slice(0, 2)
+      .map((t) => ({ tmdbId: t.tmdb_id, mediaType: t.media_type }));
+    const fromLibrary = pickSeeds(library).filter(
+      (s) => !liked.some((l) => l.tmdbId === s.tmdbId && l.mediaType === s.mediaType),
+    );
+    return [...liked, ...fromLibrary].slice(0, liked.length ? 6 : 5);
+  }, [library, taste.liked]);
   const seedKey = seeds.map((s) => `${s.mediaType}-${s.tmdbId}`).join(",");
 
   const suggest = useQuery({
@@ -50,7 +61,11 @@ export function useSuggestions() {
   const trending = useTrending();
   const usingTrending = !libPending && seeds.length === 0;
 
-  const inLibrary = useMemo(() => new Set(library.map(titleKey)), [library]);
+  // Hide what's already in your library and anything you said "Less like this" to.
+  const inLibrary = useMemo(
+    () => new Set([...library.map(titleKey), ...taste.disliked.map((t) => t.key)]),
+    [library, taste.disliked],
+  );
   const source = usingTrending ? trending : suggest;
   const items = useMemo(
     () => (source.data ?? []).filter((d) => !inLibrary.has(titleKey(d))),
